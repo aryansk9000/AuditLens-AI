@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Business audit · AuditLens AI</title>
+<style>
+body{margin:auto;max-width:1020px;padding:4vw;background:#f2f6fa;color:#162d42;font:16px/1.55 system-ui}
+section{background:white;border:1px solid #d5e1ea;padding:24px;margin:20px 0;border-radius:16px;overflow:auto}
+button,a{color:#075f60;font-weight:650}button,input{padding:10px;margin:4px;border:1px solid #b5ccd1;border-radius:7px;background:white}
+button:first-of-type{background:#075f60;color:white}button{cursor:pointer}td,th{padding:10px;text-align:left;border-bottom:1px solid #dae4ec}
+table{width:100%}#status{color:#923c16}h2{font-size:19px}
+</style>
+<a href="/auditlens">← AuditLens AI</a>
+<h1>Business audit</h1>
+<section>
+<h2>Choose one company and reporting period per batch</h2>
+<p>Use UTF-8 CSVs with matching IDs and one currency. Select files or a folder (up to 1.5 MB total).</p>
+<details open><summary>File templates</summary><pre>orders.csv      vendor,po,product,qty,price
+invoices.csv    vendor,invoice,po,product,qty,price
+
+Optional stock check
+sales.csv       product,qty
+inventory.csv   product,opening,received,closing
+
+Optional prior deliveries, oldest first
+history.csv     vendor,product,price,late</pre>
+Use 1 for late and 0 for on time. Enter one row per historical delivery.</details>
+<label>Files <input id="files" type="file" multiple accept=".csv"></label>
+<label>Folder <input id="folder" type="file" webkitdirectory multiple></label>
+<p id="selection"></p>
+<button id="run">Verify &amp; analyze</button><button id="latest">Load latest audit</button>
+<p role="status" id="status"></p>
+</section>
+<section id="report" hidden>
+<h2 id="summary"></h2>
+<p id="amounts"></p>
+<form id="review">
+<input required type="number" min="0" step="0.01" id="amount" placeholder="Confirmed savings">
+<input required maxlength="250" id="evidence" placeholder="Credit note or evidence ID">
+<button>Record final review</button></form>
+<h2>Discrepancies</h2><div id="findings"></div>
+<h2>Vendor late delivery risk</h2><p id="score"></p><div id="risks"></div>
+<h2>Power BI exports</h2><div id="exports"></div>
+</section>
+<script src="/audit.js"></script>
+</html>

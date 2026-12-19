@@ -1,0 +1,172 @@
+/* ==========================================================================
+   db/setup.js - creates the collections, their validation rules and indexes,
+   and upgrades accounts created before Phase 2.
+
+   Validation: MongoDB itself checks every new or changed document against a
+   $jsonSchema below. Our controllers also validate, so this is a second safety
+   net. "moderate" means documents that were already in the database before
+   (older analyses) are not blocked.
+   ========================================================================== */
+
+const ROLES = Object.keys(require("../config/roles").ROLES); // admin, analyst, finance, vendor
+const VENDOR_STATUS = ["active", "on_hold", "blocked"];
+
+const COLLECTIONS = {
+    companies: {
+        validator: {
+            $jsonSchema: {
+                bsonType: "object",
+                required: ["name", "createdAt"],
+                properties: {
+                    name: { bsonType: "string", minLength: 2, maxLength: 120 },
+                    industry: { bsonType: "string", maxLength: 80 },
+                    country: { bsonType: "string", maxLength: 80 },
+                    currency: { bsonType: "string", pattern: "^[A-Z]{3}$" },
+                    vendorSeq: { bsonType: ["int", "long", "double"], minimum: 0 },
+                    createdAt: { bsonType: "date" }
+                }
+            }
+        },
+        indexes: []
+    },
+    users: {
+        validator: {
+            $jsonSchema: {
+                bsonType: "object",
+                required: ["name", "email", "passwordHash", "role", "companyId", "status"],
+                properties: {
+                    name: { bsonType: "string", minLength: 2, maxLength: 80 },
+                    email: { bsonType: "string", pattern: "^\\S+@\\S+\\.\\S+$" },
+                    passwordHash: { bsonType: "string" },
+                    role: { enum: ROLES },
+                    status: { enum: ["active", "disabled"] },
+                    companyId: { bsonType: "objectId" },
+                    vendorId: { bsonType: ["objectId", "null"] },
+                    mustChangePassword: { bsonType: "bool" }
+                }
+            }
+        },
+        indexes: [
+            { key: { email: 1 }, options: { unique: true, name: "email_1" } },
+            { key: { companyId: 1, role: 1 }, options: { name: "company_role" } }
+        ]
+    },
+    vendors: {
+        validator: {
+            $jsonSchema: {
+                bsonType: "object",
+                required: ["companyId", "code", "name", "nameKey", "status", "createdAt"],
+                properties: {
+                    companyId: { bsonType: "objectId" },
+                    code: { bsonType: "string", pattern: "^[A-Z0-9-]{2,20}$" },
+                    name: { bsonType: "string", minLength: 2, maxLength: 120 },
+                    nameKey: { bsonType: "string" },
+                    status: { enum: VENDOR_STATUS },
+                    paymentTermsDays: { bsonType: ["int", "long", "double"], minimum: 0, maximum: 365 },
+                    createdAt: { bsonType: "date" }
+                }
+            }
+        },
+        indexes: [
+            { key: { companyId: 1, code: 1 }, options: { unique: true, name: "company_code_unique" } },
+            { key: { companyId: 1, nameKey: 1 }, options: { unique: true, name: "company_name_unique" } },
+            { key: { companyId: 1, status: 1 }, options: { name: "company_status" } }
+        ]
+    },
+    activityLogs: {
+        validator: {
+            $jsonSchema: {
+                bsonType: "object",
+                required: ["companyId", "action", "at"],
+                properties: {
+                    companyId: { bsonType: "objectId" },
+                    action: { bsonType: "string" },
+                    at: { bsonType: "date" }
+                }
+            }
+        },
+        indexes: [
+            { key: { companyId: 1, at: -1 }, options: { name: "company_time" } },
+            { key: { companyId: 1, "target.id": 1, at: -1 }, options: { name: "company_target_time" } }
+        ]
+    },
+    analysishistories: {
+        validator: {
+            $jsonSchema: {
+                bsonType: "object",
+                required: ["originalFilename"],
+                properties: { originalFilename: { bsonType: "string" } }
+            }
+        },
+        indexes: [
+            { key: { companyId: 1, createdAt: -1 }, options: { name: "company_time" } },
+            { key: { "cleanedFile.storageName": 1 }, options: { name: "cleaned_file", sparse: true } }
+        ]
+    },
+    businessAudits: {
+        validator: null,
+        indexes: [{ key: { companyId: 1, _id: -1 }, options: { name: "company_latest" } }]
+    }
+};
+
+async function ensureSchema(db) {
+    const existing = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map(item => item.name));
+
+    for (const [name, spec] of Object.entries(COLLECTIONS)) {
+        const validation = spec.validator
+            ? { validator: spec.validator, validationLevel: "moderate", validationAction: "error" }
+            : {};
+        if (!existing.has(name)) {
+            await db.createCollection(name, validation);
+        } else if (spec.validator) {
+            await db.command({ collMod: name, ...validation });
+        }
+
+        for (const index of spec.indexes) {
+            try {
+                await db.collection(name).createIndex(index.key, index.options);
+            } catch (error) {
+                // 85/86 = an index with the same keys already exists with other options (e.g. made by Mongoose). Keep it.
+                if (error.code !== 85 && error.code !== 86) throw error;
+            }
+        }
+    }
+    return Object.keys(COLLECTIONS);
+}
+
+// Accounts created before Phase 2 have no company and no role.
+// Each one gets its own company, becomes that company's admin, and its old
+// analyses and audits are moved into that company. Safe to run many times.
+async function upgradeLegacyData(db) {
+    const users = db.collection("users");
+    const legacy = await users.find({ companyId: { $exists: false } }).toArray();
+
+    for (const user of legacy) {
+        const now = new Date();
+        const { insertedId: companyId } = await db.collection("companies").insertOne({
+            name: `${user.name}'s company`.slice(0, 120),
+            industry: "",
+            country: "",
+            currency: "INR",
+            vendorSeq: 0,
+            createdAt: user.createdAt || now,
+            updatedAt: now,
+            upgradedFromPhase1: true
+        });
+        await users.updateOne(
+            { _id: user._id, companyId: { $exists: false } },
+            { $set: { companyId, role: "admin", status: "active", vendorId: null, mustChangePassword: false, updatedAt: now } }
+        );
+        await db.collection("analysishistories").updateMany(
+            { user: user._id, companyId: { $exists: false } },
+            { $set: { companyId } }
+        );
+        await db.collection("businessAudits").updateMany(
+            { owner: user._id, companyId: { $exists: false } },
+            { $set: { companyId, createdBy: user._id } }
+        );
+    }
+    return legacy.length;
+}
+
+module.exports = { ensureSchema, upgradeLegacyData, ROLES, VENDOR_STATUS };

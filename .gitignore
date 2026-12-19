@@ -1,0 +1,25 @@
+# ---- Secrets (never commit) ----
+.env
+
+# ---- Node.js ----
+node_modules/
+
+# ---- Python ----
+venv/
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# ---- Files the app creates at runtime (user data) ----
+backend/uploads/
+backend/storage/
+
+# ---- OS / editor ----
+Thumbs.db
+.DS_Store
+.vscode/
+*.log
+
+# ---- Old Phase 1 copy extracted inside the project (not part of the code) ----
+/AuditLensAi2/

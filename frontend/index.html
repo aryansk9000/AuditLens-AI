@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AuditLens AI · Intelligent Business Data Auditing</title>
+    <meta name="description" content="AuditLens AI - business data auditing, vendor risk prediction and financial anomaly detection.">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231fa35f'/%3E%3Ccircle cx='10.5' cy='10.5' r='5' fill='none' stroke='white' stroke-width='2'/%3E%3Cpath d='M14.5 14.5L19 19' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
+    <!-- Chart.js draws the charts. If there is no internet, the app still works without charts. -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<!-- =================================================================
+     1. SIGN-IN / CREATE ACCOUNT SCREEN
+     ================================================================= -->
+<section id="authView" class="auth hidden">
+    <div class="auth-visual">
+        <a class="brand" href="/auditlens" id="authBrand"></a>
+        <h1>Audit every row.<br><span>Explain every flag.</span></h1>
+        <p>Upload business datasets, let AuditLens AI profile and clean them, detect anomalies with rules,
+            statistics and machine learning, and keep a full audit trail of every change.</p>
+
+        <!-- decorative animation: a lens scanning a ledger and flagging rows -->
+        <div class="ledger" aria-hidden="true">
+            <div class="ledger-head"><span>INVOICE</span><span>VENDOR</span><span>QTY</span><span>AMOUNT</span></div>
+            <div class="ledger-row"><i></i><i></i><i></i><i></i></div>
+            <div class="ledger-row flag" data-flag="Price mismatch"><i></i><i></i><i></i><i></i></div>
+            <div class="ledger-row"><i></i><i></i><i></i><i></i></div>
+            <div class="ledger-row"><i></i><i></i><i></i><i></i></div>
+            <div class="ledger-row flag f2" data-flag="Duplicate invoice"><i></i><i></i><i></i><i></i></div>
+            <div class="ledger-row"><i></i><i></i><i></i><i></i></div>
+            <span class="lens"></span>
+        </div>
+
+        <ul class="auth-points" id="authPoints"></ul>
+    </div>
+
+    <div class="auth-panel">
+        <div class="auth-card">
+            <h2 id="authHeading">Welcome back</h2>
+            <p class="lead" id="authLead">Sign in to continue to your audit workspace.</p>
+
+            <div class="seg" id="authSeg" data-active="login" role="tablist">
+                <button id="loginTab" class="active" role="tab" type="button">Sign in</button>
+                <button id="registerTab" role="tab" type="button">Create company</button>
+                <i class="seg-ind"></i>
+            </div>
+
+            <form id="loginForm" class="auth-form" novalidate>
+                <label class="field"><span>Email</span>
+                    <div class="input-wrap" data-icon="mail"><input class="input" id="loginEmail" type="email" required autocomplete="email" placeholder="you@company.com"></div>
+                </label>
+                <label class="field"><span>Password</span>
+                    <div class="input-wrap" data-icon="lock">
+                        <input class="input" id="loginPassword" type="password" required autocomplete="current-password" placeholder="Your password">
+                        <button class="input-action" type="button" data-toggle="loginPassword" aria-label="Show password"></button>
+                    </div>
+                </label>
+                <button class="btn btn-primary btn-block" id="loginButton" type="submit">
+                    <span class="spinner"></span><span class="btn-label-idle">Sign in</span><span class="btn-label-busy">Signing in…</span>
+                </button>
+            </form>
+
+            <form id="registerForm" class="auth-form hidden" novalidate>
+                <label class="field"><span>Full name</span>
+                    <div class="input-wrap" data-icon="user"><input class="input" id="registerName" type="text" minlength="2" required autocomplete="name" placeholder="Your name"></div>
+                </label>
+                <div class="field-row">
+                    <label class="field"><span>Company name</span>
+                        <div class="input-wrap" data-icon="building"><input class="input" id="registerCompany" type="text" minlength="2" required autocomplete="organization" placeholder="e.g. Sharma Traders"></div>
+                    </label>
+                    <label class="field"><span>Industry <em>(optional)</em></span>
+                        <div class="input-wrap" data-icon="flag"><input class="input" id="registerIndustry" type="text" autocomplete="off" placeholder="e.g. Retail"></div>
+                    </label>
+                </div>
+                <label class="field"><span>Email</span>
+                    <div class="input-wrap" data-icon="mail"><input class="input" id="registerEmail" type="email" required autocomplete="email" placeholder="you@company.com"></div>
+                </label>
+                <label class="field"><span>Password</span>
+                    <div class="input-wrap" data-icon="lock">
+                        <input class="input" id="registerPassword" type="password" minlength="8" required autocomplete="new-password" placeholder="At least 8 characters">
+                        <button class="input-action" type="button" data-toggle="registerPassword" aria-label="Show password"></button>
+                    </div>
+                    <div class="strength" id="strength" data-score="0"><i></i><i></i><i></i><i></i></div>
+                    <div class="strength-label" id="strengthLabel"></div>
+                </label>
+                <button class="btn btn-primary btn-block" id="registerButton" type="submit">
+                    <span class="spinner"></span><span class="btn-label-idle">Create company workspace</span><span class="btn-label-busy">Creating…</span>
+                </button>
+                <p class="auth-note">You become the company administrator. You can add analysts, finance managers and vendors later from <strong>Team &amp; company</strong>.</p>
+            </form>
+
+            <!-- shown when an administrator created the account with a temporary password -->
+            <form id="forceForm" class="auth-form hidden" novalidate>
+                <label class="field"><span>Temporary password</span>
+                    <div class="input-wrap" data-icon="key">
+                        <input class="input" id="forceCurrent" type="password" required autocomplete="current-password" placeholder="The password you were given">
+                        <button class="input-action" type="button" data-toggle="forceCurrent" aria-label="Show password"></button>
+                    </div>
+                </label>
+                <label class="field"><span>New password</span>
+                    <div class="input-wrap" data-icon="lock">
+                        <input class="input" id="forceNew" type="password" minlength="8" required autocomplete="new-password" placeholder="At least 8 characters">
+                        <button class="input-action" type="button" data-toggle="forceNew" aria-label="Show password"></button>
+                    </div>
+                    <div class="strength" id="forceStrength" data-score="0"><i></i><i></i><i></i><i></i></div>
+                </label>
+                <label class="field"><span>Repeat new password</span>
+                    <div class="input-wrap" data-icon="lock"><input class="input" id="forceRepeat" type="password" required autocomplete="new-password" placeholder="Type it again"></div>
+                </label>
+                <button class="btn btn-primary btn-block" id="forceButton" type="submit">
+                    <span class="spinner"></span><span class="btn-label-idle">Save new password</span><span class="btn-label-busy">Saving…</span>
+                </button>
+                <button class="btn btn-ghost btn-block" id="forceCancel" type="button" style="margin-top:8px">Sign out</button>
+            </form>
+
+            <div id="authMessage" class="message hidden" role="alert"></div>
+        </div>
+    </div>
+</section>
+
+<!-- =================================================================
+     2. APP: navy sidebar + top bar + views
+     ================================================================= -->
+<div id="appShell" class="shell hidden">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="scrim" id="scrim"></div>
+
+    <div class="main">
+        <header id="topbar" class="topbar"></header>
+
+        <main class="content">
+            <!-- ---------- 2a. Workspace: upload + analysis results ---------- -->
+            <section id="workspaceView" class="view hidden">
+                <div class="hero">
+                    <div>
+                        <span class="eyebrow">Data reliability workspace</span>
+                        <h2>Upload a dataset. Get every issue explained.</h2>
+                        <p>AuditLens AI reads your file, works out its schema, checks quality, detects anomalies
+                            with rules, statistics and Isolation Forest, cleans what is safe to clean and records every change.</p>
+                    </div>
+                    <div class="flow" aria-label="Analysis pipeline">
+                        <div class="flow-step"><span id="flowIcon1"></span>Validate</div>
+                        <div class="flow-line"></div>
+                        <div class="flow-step"><span id="flowIcon2"></span>Profile</div>
+                        <div class="flow-line"></div>
+                        <div class="flow-step"><span id="flowIcon3"></span>Detect</div>
+                        <div class="flow-line"></div>
+                        <div class="flow-step"><span id="flowIcon4"></span>Clean</div>
+                    </div>
+                </div>
+
+                <section class="card reveal" id="uploadCard">
+                    <div class="section-head">
+                        <div>
+                            <h3>Analyze a dataset</h3>
+                            <p>One file at a time, up to 25 MB. Drag it in or click to choose.</p>
+                        </div>
+                    </div>
+
+                    <label class="dropzone" id="dropzone" for="dataset">
+                        <span class="drop-icon" id="dropIcon"></span>
+                        <strong id="dropTitle">Drop your dataset here</strong>
+                        <small>or click to browse your computer</small>
+                        <span class="formats">
+                            <span>CSV</span><span>TSV</span><span>TXT</span><span>XLSX</span><span>XLS</span><span>ODS</span>
+                            <span>JSON</span><span>JSONL</span><span>NDJSON</span><span>XML</span><span>PARQUET</span>
+                        </span>
+                        <input id="dataset" name="dataset" type="file" hidden
+                               accept=".csv,.tsv,.txt,.xlsx,.xls,.ods,.json,.jsonl,.ndjson,.xml,.parquet">
+                    </label>
+
+                    <div id="fileCard" class="file-card hidden"></div>
+                    <div id="previewBox" class="preview hidden"></div>
+
+                    <div id="progressBox" class="progress-box hidden">
+                        <div class="progress-label"><span id="progressText">Uploading…</span><span id="progressValue" class="mono">0%</span></div>
+                        <div class="progress" id="progressBar"><i></i></div>
+                        <div class="stages" id="stages"></div>
+                    </div>
+
+                    <div class="upload-actions">
+                        <button class="btn btn-primary" id="analyzeButton" type="button" disabled>
+                            <span class="spinner"></span><span class="btn-label-idle">Analyze dataset</span><span class="btn-label-busy">Analyzing…</span>
+                        </button>
+                        <button class="btn btn-ghost hidden" id="clearFileButton" type="button">Remove file</button>
+                        <span class="hint" id="uploadHint">Choose a file to enable analysis.</span>
+                    </div>
+                </section>
+
+                <div id="resultArea"></div>
+            </section>
+
+            <!-- ---------- 2b. History ---------- -->
+            <section id="historyView" class="view hidden">
+                <div id="historyListArea">
+                    <div class="mini-kpis" id="historyStats"></div>
+                    <section class="card">
+                        <div class="section-head">
+                            <div><h3>Previous analyses</h3><p>Shared with your company team. Other companies can never see it.</p></div>
+                        </div>
+                        <div class="toolbar">
+                            <div class="search"><span id="historySearchIcon"></span><input class="input" id="historySearch" type="search" placeholder="Search by file name"></div>
+                            <select class="select" id="historySort" aria-label="Sort history">
+                                <option value="newest">Newest first</option>
+                                <option value="oldest">Oldest first</option>
+                                <option value="best">Highest reliability</option>
+                                <option value="worst">Lowest reliability</option>
+                            </select>
+                            <span class="count" id="historyCount"></span>
+                        </div>
+                        <div id="historyList"></div>
+                    </section>
+                </div>
+                <div id="historyDetail" class="hidden">
+                    <button class="btn btn-secondary btn-sm" id="historyBack" type="button"></button>
+                    <div id="historyDashboard"></div>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<script src="/shell.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

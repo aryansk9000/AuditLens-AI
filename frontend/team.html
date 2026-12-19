@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Team &amp; company · AuditLens AI</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231fa35f'/%3E%3Ccircle cx='10.5' cy='10.5' r='5' fill='none' stroke='white' stroke-width='2'/%3E%3Cpath d='M14.5 14.5L19 19' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="appShell" class="shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="scrim" id="scrim"></div>
+    <div class="main">
+        <header id="topbar" class="topbar"></header>
+        <main class="content">
+            <!-- team.js draws this page after checking the user's role -->
+            <section class="view" id="page">
+                <div class="skeleton" style="height:140px"></div>
+                <div class="skeleton" style="height:320px;margin-top:18px"></div>
+            </section>
+        </main>
+    </div>
+</div>
+<script src="/shell.js"></script>
+<script src="/team.js"></script>
+</body>
+</html>
