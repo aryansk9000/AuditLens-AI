@@ -33,7 +33,7 @@ animated dashboard with charts, findings, the cleaned file and your full history
 |---|---|
 | **Terminal / PowerShell** | A window where you type commands instead of clicking. You press **Enter** after each command. |
 | **Command** | One line of text you type into the terminal, for example `node -v`. Type it exactly, including spaces and dots. |
-| **Folder path** | The address of a folder, for example `D:\projects\AuditLensAi2`. |
+| **Folder path** | The address of a folder, for example `D:\projects\AuditLens AI`. |
 | **`cd`** | "Change directory": it moves the terminal into a folder. Most commands only work in the right folder. |
 | **Server** | A program that keeps running and waits for requests. You start it, and you **leave that terminal open**. |
 | **Port** | A door number on your computer. The website uses 8080, Python uses 8000 and MongoDB uses 27017. |
@@ -61,22 +61,22 @@ animated dashboard with charts, findings, the cleaned file and your full history
 
 ## Step A1 · Put the folder in the right place
 
-**Why:** every command in this guide uses the path `D:\projects\AuditLensAi2`. Using the same path means you can copy the commands without changing them.
+**Why:** every command in this guide uses the path `D:\projects\AuditLens AI`. Using the same path means you can copy the commands without changing them.
 
 **Do this:**
 
-1. Find the downloaded file **`AuditLensAi2.zip`** (usually in your **Downloads** folder).
+1. Find the downloaded file **`AuditLens AI.zip`** (usually in your **Downloads** folder).
 2. **Right-click** it and choose **Extract All…**.
 3. In the box that asks *"Select a destination"*, type **`D:\projects`** and click **Extract**.
-4. Open File Explorer and go to `D:\projects\AuditLensAi2`.
+4. Open File Explorer and go to `D:\projects\AuditLens AI`.
 
 **You should see** these items inside:
 `backend`, `frontend`, `mlservices`, `powerbi`, `docs`, `README.md`, `SETUP.md`, `.gitignore`.
 
 **If it fails:**
-- You see `D:\projects\AuditLensAi2\AuditLensAi2\backend` (a folder inside a folder): move the inner `AuditLensAi2` folder up one level.
+- You see `D:\projects\AuditLens AI\AuditLens AI\backend` (a folder inside a folder): move the inner `AuditLens AI` folder up one level.
 - Your PC has no `D:` drive: use `C:\projects` instead, and replace `D:\projects` with `C:\projects` in **every** command below.
-- A folder `D:\projects\AuditLensAi2` already exists and Windows asks to replace files: click **Replace the files in the destination**. Your `backend\.env` file is kept, because the zip does not contain one.
+- A folder `D:\projects\AuditLens AI` already exists and Windows asks to replace files: click **Replace the files in the destination**. Your `backend\.env` file is kept, because the zip does not contain one.
 
 ---
 
@@ -161,7 +161,7 @@ git --version
 ## Step C1 · Open the project in VS Code
 
 1. Open VS Code.
-2. Click **File → Open Folder…**, choose **`D:\projects\AuditLensAi2`** and click **Select Folder**.
+2. Click **File → Open Folder…**, choose **`D:\projects\AuditLens AI`** and click **Select Folder**.
 3. If VS Code asks *"Do you trust the authors of the files in this folder?"*, click **Yes, I trust the authors**.
 4. Open a terminal **inside** VS Code: top menu **Terminal → New Terminal**.
 5. A panel opens at the bottom. On its right side, a small drop-down should say **powershell**. If it says something else, click the **⌄** next to the **+** and choose **PowerShell**.
@@ -175,9 +175,9 @@ You can open more terminals with the **+** button. Each one shows as a tab on th
 
 Go to the Python folder:
 ```powershell
-cd D:\projects\AuditLensAi2\mlservices
+cd "D:\projects\AuditLens AI\mlservices"
 ```
-**You should see** the prompt change to `PS D:\projects\AuditLensAi2\mlservices>`.
+**You should see** the prompt change to `PS D:\projects\AuditLens AI\mlservices>`.
 
 Create the venv (takes about 20 seconds; nothing is printed when it works):
 ```powershell
@@ -263,7 +263,7 @@ New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name
 
 Open a **second** terminal: click the **+** in the terminal panel. Then:
 ```powershell
-cd D:\projects\AuditLensAi2\backend
+cd "D:\projects\AuditLens AI\backend"
 ```
 ```powershell
 npm install
@@ -348,13 +348,13 @@ Don't close these terminals while you use the app.
 
 Click **+** for a new terminal, then run these one at a time:
 ```powershell
-cd D:\projects\AuditLensAi2\mlservices
+cd "D:\projects\AuditLens AI\mlservices"
 ```
 ```powershell
 .\venv\Scripts\Activate.ps1
 ```
 ```powershell
-uvicorn app.main:app --reload --port 8000
+python -m uvicorn app.main:app --reload --port 8000
 ```
 **You should see** after a few seconds:
 ```
@@ -367,7 +367,7 @@ Leave this terminal alone. (This FastAPI service is temporary: from Phase 4 the 
 
 Click **+** for another terminal:
 ```powershell
-cd D:\projects\AuditLensAi2\backend
+cd "D:\projects\AuditLens AI\backend"
 ```
 ```powershell
 npm start
@@ -422,7 +422,7 @@ Do these in the browser. Each line says what should happen.
 ### E3 · Workspace (Analyze data)
 
 - [ ] The top bar shows three green dots: **API**, **Database** and **ML service**. Click the ↻ button to re-check them.
-- [ ] Drag **`D:\projects\AuditLensAi2\mlservices\datasets\auditlens_enterprise_test.csv`** onto the dashed box. The box glows while you drag, a file card appears, and a **preview of the first 5 rows** slides in.
+- [ ] Drag **`D:\projects\AuditLens AI\mlservices\datasets\auditlens_enterprise_test.csv`** onto the dashed box. The box glows while you drag, a file card appears, and a **preview of the first 5 rows** slides in.
 - [ ] Try a wrong file type (for example a `.png`): the box shakes and a red message explains why.
 - [ ] Click **Analyze dataset**: the bar shows real upload progress, then a moving stripe with a seconds counter while the server works.
 - [ ] Results appear:
@@ -466,7 +466,7 @@ Do these in the browser. Each line says what should happen.
 
 Open a third terminal:
 ```powershell
-cd D:\projects\AuditLensAi2\mlservices
+cd "D:\projects\AuditLens AI\mlservices"
 ```
 ```powershell
 .\venv\Scripts\Activate.ps1
@@ -484,7 +484,7 @@ python test_pipeline.py
 
 Open a new terminal and stop no servers. Then:
 ```powershell
-cd D:\projects\AuditLensAi2
+cd "D:\projects\AuditLens AI"
 ```
 Create the Git repository with a branch called `main`:
 ```powershell
@@ -509,7 +509,7 @@ Read the green list carefully:
 - There must be **no `backend/.env`** in the list. (`backend/.env.example` is fine and should be there.)
 - There must be **no `node_modules`** and **no `venv`** in the list.
 
-If `.env` appears, **stop** and check that the `.gitignore` file exists in `D:\projects\AuditLensAi2`.
+If `.env` appears, **stop** and check that the `.gitignore` file exists in `D:\projects\AuditLens AI`.
 
 Save a version (a "commit"):
 ```powershell
@@ -539,8 +539,8 @@ Refresh the GitHub page: your files are now there.
 | Problem | Cause | Fix |
 |---|---|---|
 | `… is not recognized as the name of a cmdlet` | The tool isn't installed, or PowerShell was opened before it was installed | Install it (Part B) and **reopen** the terminal |
-| No `(venv)` in the prompt | The venv isn't active in this terminal | `cd D:\projects\AuditLensAi2\mlservices` then `.\venv\Scripts\Activate.ps1` |
-| `uvicorn is not recognized` | Same as above | Activate the venv first |
+| No `(venv)` in the prompt | The venv isn't active in this terminal | `cd "D:\projects\AuditLens AI\mlservices"` then `.\venv\Scripts\Activate.ps1` |
+| `uvicorn is not recognized` or `Fatal error in launcher` | The venv is not active, or the folder was renamed | Activate the venv and use `python -m uvicorn …` |
 | The page shows *"This site can't be reached"* | The backend isn't running | Do Step D2, and keep that terminal open |
 | Top bar shows a red **ML service** dot | The Python service isn't running | Do Step D1 |
 | Top bar shows a red **Database** dot | MongoDB is stopped | Step B3 |

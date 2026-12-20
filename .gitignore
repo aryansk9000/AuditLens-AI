@@ -22,4 +22,5 @@ Thumbs.db
 *.log
 
 # ---- Old Phase 1 copy extracted inside the project (not part of the code) ----
+/AuditLensAi/
 /AuditLensAi2/

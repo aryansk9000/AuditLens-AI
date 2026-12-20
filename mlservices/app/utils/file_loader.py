@@ -26,6 +26,15 @@ def _read_json(file_path):
 
 
 def load_dataset(file_path):
+    """Read a dataset for the analysis pipeline.
+
+    Phase 3: uses the SAME reader as the upload validator (app/ingestion/inspector.py),
+    so a file marked valid in the Upload center is read in exactly the same way here:
+    encoding and separator detection, the first Excel sheet that has data, nested JSON
+    flattened into columns.
+    """
+    from app.ingestion.inspector import FileProblem, read_table
+
     if not file_path:
         raise ValueError("No file path was provided.")
     if not os.path.exists(file_path):
@@ -40,26 +49,16 @@ def load_dataset(file_path):
         )
 
     try:
-        if extension == ".csv":
-            df = pd.read_csv(file_path)
-        elif extension in {".tsv", ".txt"}:
-            df = pd.read_csv(file_path, sep="\t")
-        elif extension in {".xlsx", ".xls", ".ods"}:
-            df = pd.read_excel(file_path)
-        elif extension == ".parquet":
-            df = pd.read_parquet(file_path)
-        elif extension == ".xml":
-            df = pd.read_xml(file_path)
-        elif extension == ".json":
-            df = _read_json(file_path)
-        else:
-            df = pd.read_json(file_path, lines=True)
+        df = read_table(file_path, extension, {"issues": []})
+    except FileProblem as problem:
+        raise ValueError(str(problem)) from problem
     except Exception as error:
         raise ValueError(f"Unable to read dataset: {error}") from error
 
     if not isinstance(df, pd.DataFrame) or df.empty:
         raise ValueError("The dataset is empty or does not contain tabular records.")
 
+    df.columns = [str(column).strip() for column in df.columns]
     if SOURCE_ROW_COLUMN in df.columns:
         raise ValueError(f"The column name '{SOURCE_ROW_COLUMN}' is reserved by AuditLens AI.")
 

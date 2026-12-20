@@ -1,4 +1,5 @@
 const multer = require("multer");
+const { LIMITS } = require("../config/uploads");
 
 // Turns any error into a JSON answer: { success: false, error: "message", code: "CODE" }
 module.exports = function errorMiddleware(error, req, res, _next) {
@@ -11,8 +12,10 @@ module.exports = function errorMiddleware(error, req, res, _next) {
         status = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
         code = `UPLOAD_${error.code}`;
         message = error.code === "LIMIT_FILE_SIZE"
-            ? `File is too large. Maximum allowed size is ${process.env.MAX_UPLOAD_MB || 25} MB.`
-            : "The uploaded file could not be processed.";
+            ? `File is too large. Maximum allowed size is ${LIMITS.maxFileMb} MB.`
+            : error.code === "LIMIT_FILE_COUNT" || error.code === "LIMIT_UNEXPECTED_FILE"
+                ? "Send one file per upload request, in the field \"file\"."
+                : "The uploaded file could not be processed.";
     }
 
     // MongoDB: a unique index refused a duplicate value.

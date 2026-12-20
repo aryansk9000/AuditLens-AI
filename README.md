@@ -42,7 +42,7 @@ CSV / Excel exports  ---->  Power BI dashboards
 ## Folder structure
 
 ```
-AuditLensAi2/
+AuditLens AI/
 ├── backend/              Node.js + Express REST API
 │   ├── controllers/      what each API route does
 │   ├── middleware/       auth, upload, error handling
@@ -63,7 +63,7 @@ AuditLensAi2/
 ## Quick start (Windows PowerShell)
 
 Requirements: Node.js 20+, Python 3.12, MongoDB 7+ running locally.
-Beginner guides: `SETUP.md` (Phase 1 setup) and `PHASE2.md` (roles, companies, vendors).
+Beginner guides: `SETUP.md` (Phase 1 setup), `PHASE2.md` (roles, companies, vendors) and `PHASE3.md` (file and folder upload).
 
 ```powershell
 # Terminal 1 - Python environment + (temporary) FastAPI service
@@ -72,7 +72,7 @@ py -3.12 -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python check_environment.py --pretty
-uvicorn app.main:app --reload --port 8000
+python -m uvicorn app.main:app --reload --port 8000
 
 # Terminal 2 - backend
 cd backend
@@ -81,7 +81,7 @@ npm run migrate     # one time: copies your old "anomai" database
 npm run backup      # optional: copies your database before an upgrade
 npm run setup
 npm start
-npm test            # Phase 2 API tests (uses its own auditlens_test database)
+npm test            # API tests for Phases 2-3 (use their own *_test databases)
 ```
 
 Open http://localhost:8080/auditlens
@@ -92,7 +92,7 @@ Health checks: `/api/health` and `/api/health/python`.
 
 - [x] 1. Project setup and architecture
 - [x] 2. Authentication (roles) and company/vendor management
-- [ ] 3. File and folder upload
+- [x] 3. File and folder upload
 - [ ] 4. Data analytics and cleaning
 - [ ] 5. Cross-file business auditing
 - [ ] 6. Machine learning model training
@@ -102,20 +102,20 @@ Health checks: `/api/health` and `/api/health/python`.
 - [ ] 10. Power BI integration
 - [ ] 11. Testing, documentation and deployment
 
-## Roles (Phase 2)
+## Roles (Phases 2-3)
 
 | Role | Can do |
 |---|---|
-| Company administrator | everything, plus team, company profile and activity log |
+| Company administrator | everything, plus team, company profile, activity log and deleting datasets |
 | Data analyst | upload and analyse datasets, history, business audits, view vendors |
-| Finance manager | history, business audits, record verified savings, add/edit vendors |
+| Finance manager | upload and download datasets, history, business audits, record verified savings, add/edit vendors |
 | Vendor | only their own supplier profile (contact details) |
 
 Every company is a separate workspace: every query is filtered by `companyId`,
 so one company can never read another company's vendors, users, history or files.
 The full permission matrix is in `backend/config/roles.js` and on the Team page.
 
-## REST API (Phase 2)
+## REST API (Phases 2-3)
 
 | Method and path | Permission |
 |---|---|
@@ -129,15 +129,36 @@ The full permission matrix is in `backend/config/roles.js` and on the Team page.
 | `DELETE /api/vendors/:id` | vendors:delete (admin) |
 | `GET/PUT /api/vendors/me` | vendor portal |
 | `GET /api/history`, `GET /api/history/:id`, `GET /api/download/:filename` | history:read |
-| `POST /api/upload` | analysis:run |
+| `POST /api/upload` | analysis:run (quick analysis of one file, not kept) |
 | `POST /api/business-audit`, `GET /api/business-audit/latest` | audit:run |
 | `PUT /api/business-audit/:id/review` | audit:review |
+| `GET /api/datasets/limits` | datasets:read |
+| `POST /api/datasets/batches`, `POST /api/datasets/batches/:id/complete` | datasets:upload |
+| `POST /api/datasets/upload` (one file per request: `batchId`, `relativePath`, `file`) | datasets:upload |
+| `GET /api/datasets`, `GET /api/datasets/:id`, `GET /api/datasets/:id/download` | datasets:read |
+| `POST /api/datasets/:id/analyze` | analysis:run |
+| `DELETE /api/datasets/:id` | datasets:delete (admin) |
 
-## Transitional state after Phase 2
+## Upload pipeline (Phase 3)
 
-Phase 2 moved all database code to the official MongoDB driver and removed Mongoose.
-Uploads still go to the FastAPI service; Phases 3-4 move upload and analysis to
-`python.service.js`, after which FastAPI and axios are removed.
+```
+Browser checks (format, size, empty, duplicates)
+  -> POST /api/datasets/batches            one batch per upload action
+  -> POST /api/datasets/upload  x N        one request per file, 3 in parallel, real progress
+       SHA-256 fingerprint -> duplicate check -> original stored read-only
+       -> child_process: python inspect_files.py (JSON in, JSON out)
+       -> datasets document (status, report, column schema, preview)
+  -> POST /api/datasets/batches/:id/complete   counts + activity log
+```
+
+Originals live in `backend/storage/originals/<companyId>/` and are never modified.
+
+## Transitional state after Phase 3
+
+Validation now runs through `child_process` (`python.service.js` + `mlservices/inspect_files.py`),
+and the analysis pipeline reads files with the same reader as the validator.
+The analysis itself still runs in the FastAPI service; Phase 4 moves it to
+`child_process` as well, after which FastAPI and axios are removed.
 
 ## Data preservation
 

@@ -10,6 +10,7 @@
      6. Cards               13. Remediation timeline
      7. Hero banners        14. History                20. Phase 2 (roles, vendors,
                                                            team, account)
+                                                       21. Phase 3 (Upload center)
    ========================================================================== */
 
 /* 1. Design tokens ------------------------------------------------------- */
@@ -882,6 +883,74 @@ body.drawer-open { overflow: hidden; }
     .form-grid, .field-row { grid-template-columns: 1fr; }
     .profile-hero { flex-direction: column; text-align: center; }
     .profile-hero .chips { justify-content: center; }
+}
+
+/* 21. Phase 3: Upload center (multi-file and folder upload, dataset library) */
+.link { color: var(--green-700); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.link:hover { color: var(--green-900); }
+.dropzone.multi { cursor: pointer; }
+.dropzone.locked { pointer-events: none; opacity: .55; }
+.dropzone:focus-visible { outline: 3px solid var(--green-200); outline-offset: 3px; }
+.drop-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 6px 0 2px; }
+
+.queue { margin-top: 18px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); animation: fadeUp .35s var(--ease); }
+.queue-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.queue-head strong { display: block; font-size: 15px; }
+.queue-head small { color: var(--muted); font-size: 12.5px; }
+.queue .table-wrap { max-height: 380px; overflow: auto; }
+.queue-table { min-width: 520px; }
+.library-table { min-width: 0; }
+.library-table .reason { max-width: 200px; }
+.library-table td.row-actions { padding-left: 6px; padding-right: 10px; }
+.queue-table td { vertical-align: middle; }
+.queue-table td:first-child { width: 45%; }
+.queue-table tr.dim td { opacity: .62; }
+
+.file-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.file-cell > div { min-width: 0; }
+.file-cell strong { display: block; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-cell small { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11.5px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-badge.sm { width: 38px; height: 42px; border-radius: 8px; font-size: 9.5px; }
+.reason { display: block; margin-top: 4px; max-width: 300px; color: var(--muted); font-size: 11.5px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.reason.ok { color: var(--green-700); display: flex; align-items: center; gap: 4px; }
+.progress.thin { height: 6px; margin-top: 6px; max-width: 160px; }
+#batchProgress.done .progress i { background: var(--green-500); }
+#batchProgress.failed .progress i { background: var(--amber); }
+
+.batch-list { display: grid; gap: 10px; }
+.batch {
+    display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 12px;
+    width: 100%; padding: 12px 14px; text-align: left;
+    border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+    cursor: pointer; transition: border-color .2s, transform .2s var(--ease), box-shadow .2s;
+}
+.batch:hover { border-color: var(--green-400); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+.batch.selected { border-color: var(--navy-900); box-shadow: inset 0 0 0 1px var(--navy-900); }
+.batch-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--green-100); color: var(--green-700); }
+.batch-main strong { display: block; }
+.batch-main small { color: var(--muted); font-size: 12px; }
+
+.detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.detail-actions .grow { flex: 1; }
+.hash { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line-2); }
+.hash small { flex: none; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.hash code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px var(--mono); color: var(--ink-2); }
+.drawer-title { margin: 18px 0 8px; font-size: 13px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.issues { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.issues li { display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; border-radius: 9px; font-size: 13px; border: 1px solid var(--line); background: var(--surface-2); }
+.issues li svg { flex: none; margin-top: 1px; }
+.issues li.error { background: var(--red-bg); border-color: #f3c7c7; color: #8f2020; }
+.issues li.warning { background: var(--amber-bg); border-color: #f5d9a8; color: #7a4a05; }
+.issues li.info { background: var(--blue-bg); border-color: #c9dbf8; color: #234f9f; }
+.schema-table td { font-size: 12.5px; }
+.schema-table td.warn { color: var(--amber); font-weight: 700; }
+.mono.small { font-size: 11.5px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview .null { color: var(--muted); font-style: italic; opacity: .7; }
+
+@media (max-width: 760px) {
+    .batch { grid-template-columns: auto 1fr; }
+    .batch .chips { grid-column: 1 / -1; }
+    .file-cell strong, .file-cell small, .reason { max-width: 200px; }
 }
 
 @media (max-width: 1200px) {

@@ -166,3 +166,63 @@ name does not end in `_test`). They cover registration, vendor CRUD and
 validation, cross-company isolation, every role's permissions, account safety
 (disable, reset, lock-out) and the company profile. We also tested each role
 by hand in the browser.
+
+## Phase 3: File and folder upload
+
+**In one line:** files or whole folders go in through drag-and-drop or pickers, each file is checked in the browser, uploaded with real progress, fingerprinted, stored read-only, validated by Python, and listed in a searchable dataset library.
+
+### The flow
+```
+Browser checks -> create batch -> one request per file (3 at a time)
+  -> SHA-256 -> duplicate? -> store original (read-only) -> Python inspects
+  -> datasets document -> complete batch -> activity log
+```
+
+### Likely questions
+
+**Q: Which formats are supported and how do you read them?**
+CSV, TSV, TXT, Excel (.xlsx/.xls/.ods), JSON (+ JSON Lines), XML and Parquet. One Python reader (`app/ingestion/inspector.py`) uses pandas. Text files: encoding detected by trying UTF-8, then cp1252, then Latin-1; separator detected by `csv.Sniffer` over `, tab ; |`. Excel: first sheet that has data. Nested JSON: flattened with `json_normalize`. The analysis pipeline uses the **same reader**, so "valid in the Upload center" means "readable by the analysis".
+
+**Q: How does folder upload work in the browser?**
+Two ways. The picker uses `<input webkitdirectory>`, and each File has `webkitRelativePath` (e.g. `Q1 Data/receipts/grn.csv`). Drag-and-drop uses `DataTransferItem.webkitGetAsEntry()` and walks the folder recursively with `readEntries()` (called in a loop, because it returns at most 100 entries per call). The relative path is sent with each file so the folder structure is kept.
+
+**Q: Why one HTTP request per file instead of one big multipart request?**
+(1) Real per-file progress. (2) One bad file fails alone, not the whole upload. (3) The server holds one file in memory/disk at a time. (4) 3 requests run in parallel (a small worker pool), which is faster than one-by-one but doesn't flood the server. A **batch** document ties the files of one upload together.
+
+**Q: How do you show upload progress? Why not `fetch`?**
+`XMLHttpRequest.upload.onprogress` reports bytes sent. `fetch` has no standard upload-progress event. After 100% sent, the file shows "Checking…" while Python validates it.
+
+**Q: How do you detect duplicates?**
+SHA-256 of the file bytes, computed while the file is on disk. A **unique compound index** `{companyId, sha256}` guarantees one copy per company. If two identical files arrive at the same moment, the second insert fails with error **11000** (duplicate key), which we turn into "Already uploaded". The same file in two *different* companies is not a duplicate (company isolation).
+
+**Q: Why SHA-256 and not the file name?**
+Names change (`copy.csv`), content doesn't. A changed byte gives a completely different hash, and collisions are practically impossible.
+
+**Q: How are originals preserved?**
+Moved to `storage/originals/<companyId>/<datasetId><ext>` and made **read-only** (`chmod 0o444`). Nothing ever edits them: cleaning writes new files elsewhere. Downloading gives back byte-identical content (the test compares hashes). Deleting is admin-only and logged.
+
+**Q: How does Node talk to Python here?**
+`child_process.spawn` runs `mlservices/inspect_files.py`. Node writes JSON to its **stdin** (`{"files":[{path,name}]}`), Python prints JSON to **stdout** (`{"ok":true,"results":[...]}`). Exit code 1 + `{"ok":false,"error"}` on failure. If Python can't run, the file is stored with status **unchecked** rather than lost.
+
+**Q: What are the validation statuses?**
+`valid` (no problems), `warning` (readable but e.g. duplicate rows, empty columns, ≥20% blanks, repeated header names), `invalid` (can't be read: broken JSON, ragged rows, binary content, reserved column), `unchecked` (Python unavailable). Duplicates and browser-skipped files are counted on the batch, not stored.
+
+**Q: What security checks are on uploads?**
+- Extension allow-list in multer's `fileFilter` → **415** for anything else.
+- Size limits: per file (25 MB), files per batch (50), MB per batch (200) → **413/400**.
+- **Path traversal:** `cleanRelativePath` removes `..`, drive letters (`C:`), leading slashes and control characters, so `../../etc/passwd` can't escape.
+- Random temp names; the user's file name is never used as a disk path.
+- Every query filters by `companyId`; another company's batch or dataset gives **404**.
+- Permissions: `datasets:upload`, `datasets:read`, `datasets:delete`, checked on the server (the UI only hides buttons).
+
+**Q: Why did non-English file names look broken, and how did you fix it?**
+Multer (busboy) decodes the multipart file name as Latin-1. We re-decode it: `Buffer.from(name, "latin1").toString("utf8")`.
+
+**Q: How do you stop a batch receiving more files than announced?**
+An **atomic** update: `findOneAndUpdate({_id, status:"uploading", $expr:{$lt:["$received","$fileCount"]}}, {$inc:{received:1}})`. The check and the increment happen in one database operation, so two parallel requests can't both pass.
+
+**Q: How is the `datasets` collection protected?**
+A `$jsonSchema` validator (required fields, extension enum, `sizeBytes ≥ 1`, SHA-256 must match `^[a-f0-9]{64}$`, status enum) plus indexes: `{companyId, createdAt}`, `{companyId, batchId}` and the unique `{companyId, sha256}`.
+
+**Q: How is it tested?**
+`npm test`: 6 Phase 3 API tests (folder upload with all statuses, bad uploads, filters and summary, company isolation, roles, delete and re-upload). `pytest test_inspector.py`: 20 tests that build every format plus broken files and check the inspector's answers.

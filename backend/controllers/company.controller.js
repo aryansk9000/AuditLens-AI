@@ -19,13 +19,14 @@ async function countBy(name, companyId, field) {
 // GET /api/company
 async function getCompany(req, res) {
     const companyId = req.user.companyId;
-    const [company, usersByRole, usersByStatus, vendorsByStatus, analyses, audits] = await Promise.all([
+    const [company, usersByRole, usersByStatus, vendorsByStatus, analyses, audits, datasets] = await Promise.all([
         collection("companies").findOne({ _id: companyId }),
         countBy("users", companyId, "role"),
         countBy("users", companyId, "status"),
         countBy("vendors", companyId, "status"),
         collection("analysishistories").countDocuments({ companyId }),
-        collection("businessAudits").countDocuments({ companyId })
+        collection("businessAudits").countDocuments({ companyId }),
+        collection("datasets").countDocuments({ companyId })
     ]);
     if (!company) throw new AppError("Company not found.", 404, "COMPANY_NOT_FOUND");
 
@@ -39,7 +40,7 @@ async function getCompany(req, res) {
             currency: company.currency || "INR",
             createdAt: company.createdAt
         },
-        stats: { usersByRole, usersByStatus, vendorsByStatus, analyses, audits }
+        stats: { usersByRole, usersByStatus, vendorsByStatus, analyses, audits, datasets }
     });
 }
 

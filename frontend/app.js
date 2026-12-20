@@ -908,6 +908,12 @@
             historyRecords = data.history || [];
             renderHistoryStats();
             renderHistoryList();
+            // Links from the Upload center open one analysis directly: .../history?open=<id>
+            const openId = new URLSearchParams(location.search).get("open");
+            if (openId) {
+                history.replaceState({}, "", location.pathname);
+                openHistoryItem(openId);
+            }
         } catch (error) {
             if (!AL.handleAuthError(error)) $("historyList").innerHTML = `<div class="empty">${AL.icon("alert", 16)} ${AL.escape(error.message)}</div>`;
         }

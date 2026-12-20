@@ -456,6 +456,9 @@
             "vendor.deleted": ["trash", `deleted vendor ${label}`],
             "vendor.self_updated": ["truck", `updated their vendor contact details${changed}`],
             "audit.run": ["audit", `ran a business audit (${label})`],
+            "datasets.uploaded": ["upload", `uploaded ${details.stored ?? 0} file(s) to the dataset library (${label})${details.duplicates ? `, ${details.duplicates} duplicate(s) skipped` : ""}${details.rejected ? `, ${details.rejected} refused` : ""}`],
+            "dataset.analyzed": ["analyze", `analysed dataset ${label}`],
+            "dataset.deleted": ["trash", `deleted dataset ${label}`],
             "audit.reviewed": ["shield", `recorded verified savings${details.amount !== undefined ? ` of ${AL.number(details.amount, 2)}` : ""} (evidence ${label})`]
         };
         const [icon, text] = texts[item.action] || ["activity", item.action];
@@ -476,6 +479,7 @@
     const NAV = [
         { section: "Workspace" },
         { key: "workspace", label: "Analyze data", icon: "analyze", perm: "analysis:run", href: () => "/auditlens" },
+        { key: "datasets", label: "Upload center", icon: "upload", perm: "datasets:read", href: () => "/datasets" },
         { key: "history", label: "Analysis history", icon: "history", perm: "history:read", href: user => AL.historyPath(user) },
         { key: "audit", label: "Business audit", icon: "audit", perm: "audit:run", href: () => "/audit.html" },
         { section: "Management" },
@@ -509,8 +513,8 @@
             <nav class="side-nav" aria-label="Main">${navHtml(user)}</nav>
             <div class="side-note">
                 <strong>Build progress</strong>
-                Phase 2 of 11 complete: roles, companies, vendors and team management.
-                <div class="side-progress"><i style="width:${Math.round(200 / 11)}%"></i></div>
+                Phase 3 of 11 complete: file and folder upload with validation and preview.
+                <div class="side-progress"><i style="width:${Math.round(300 / 11)}%"></i></div>
             </div>
             <div class="side-user">
                 <a class="side-user-link" href="/account" title="My account">

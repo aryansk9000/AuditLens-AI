@@ -10,12 +10,15 @@
 const ROLES = {
     admin: { label: "Company administrator", description: "Manages the company profile, team members, vendors and every feature." },
     analyst: { label: "Data analyst", description: "Uploads and analyses datasets, runs business audits, reads vendors." },
-    finance: { label: "Finance manager", description: "Manages vendors, runs audits and confirms verified savings." },
+    finance: { label: "Finance manager", description: "Uploads financial files, manages vendors, runs audits and confirms verified savings." },
     vendor: { label: "Vendor", description: "Sees and updates only their own vendor profile." }
 };
 
 const PERMISSIONS = {
-    "analysis:run": { label: "Upload and analyse datasets", roles: ["admin", "analyst"] },
+    "analysis:run": { label: "Run data analysis on datasets", roles: ["admin", "analyst"] },
+    "datasets:upload": { label: "Upload files and folders to the dataset library", roles: ["admin", "analyst", "finance"] },
+    "datasets:read": { label: "Browse, preview and download uploaded datasets", roles: ["admin", "analyst", "finance"] },
+    "datasets:delete": { label: "Delete uploaded datasets", roles: ["admin"] },
     "history:read": { label: "View the company's analysis history", roles: ["admin", "analyst", "finance"] },
     "audit:run": { label: "Run cross-file business audits", roles: ["admin", "analyst", "finance"] },
     "audit:review": { label: "Record verified savings (approve corrections)", roles: ["admin", "finance"] },

@@ -26,6 +26,7 @@ app.use("/api/health", require("./routes/health.routes"));
 app.use("/api/auth", require("./routes/auth.routes"));
 app.use("/api/users", require("./routes/users.routes"));
 app.use("/api/vendors", require("./routes/vendors.routes"));
+app.use("/api/datasets", require("./routes/datasets.routes"));
 app.use("/api/history", require("./routes/history.routes"));
 app.use("/api/business-audit", require("./routes/businessAudit"));
 app.use("/api", require("./routes/company.routes"));   // /api/company, /api/activity
@@ -36,6 +37,7 @@ app.use(express.static(frontendPath));
 const page = file => (_req, res) => res.sendFile(path.join(frontendPath, file));
 app.get("/auditlens", page("index.html"));
 app.get("/auditlens/:userId/history", page("index.html"));
+app.get("/datasets", page("datasets.html"));
 app.get("/vendors", page("vendors.html"));
 app.get("/team", page("team.html"));
 app.get("/account", page("account.html"));

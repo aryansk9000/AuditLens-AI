@@ -77,12 +77,12 @@ If a terminal asks *"Terminate batch job (Y/N)?"*, type `Y` and press **Enter**.
 
 ## Step A2 · Put the new files in place
 
-- **If you work in `D:\projects\AuditLensAi2`** on this computer: it is **already updated**. Go to Step A3.
-- **If you downloaded `AuditLensAi2.zip`** (for example on another computer):
+- **If you work in `D:\projects\AuditLens AI`** on this computer: it is **already updated**. Go to Step A3.
+- **If you downloaded `AuditLens AI.zip`** (for example on another computer):
   1. Right-click the zip → **Extract All…** → extract it to your **Downloads** folder.
-  2. Open the extracted `AuditLensAi2` folder, select everything inside (**Ctrl + A**), copy (**Ctrl + C**).
-  3. Open `D:\projects\AuditLensAi2`, paste (**Ctrl + V**) and choose **Replace the files in the destination**.
-  4. Delete the folder `D:\projects\AuditLensAi2\backend\models` if it still exists (Phase 2 no longer uses it).
+  2. Open the extracted `AuditLens AI` folder, select everything inside (**Ctrl + A**), copy (**Ctrl + C**).
+  3. Open `D:\projects\AuditLens AI`, paste (**Ctrl + V**) and choose **Replace the files in the destination**.
+  4. Delete the folder `D:\projects\AuditLens AI\backend\models` if it still exists (Phase 2 no longer uses it).
 
   The zip does **not** contain `backend\.env`, `backend\node_modules` or `mlservices\venv`,
   so your settings, installed packages and Python environment stay as they are.
@@ -93,7 +93,7 @@ If a terminal asks *"Terminate batch job (Y/N)?"*, type `Y` and press **Enter**.
 
 Open a terminal (**Terminal → New Terminal**) and run one box at a time:
 ```powershell
-cd D:\projects\AuditLensAi2\backend
+cd "D:\projects\AuditLens AI\backend"
 ```
 ```powershell
 npm install
@@ -165,20 +165,20 @@ Exactly like Phase 1: **two terminals, both left open.**
 
 ## Step B1 · Terminal 1: the Python service
 ```powershell
-cd D:\projects\AuditLensAi2\mlservices
+cd "D:\projects\AuditLens AI\mlservices"
 ```
 ```powershell
 .\venv\Scripts\Activate.ps1
 ```
 ```powershell
-uvicorn app.main:app --reload --port 8000
+python -m uvicorn app.main:app --reload --port 8000
 ```
 Wait for `Application startup complete.`
 
 ## Step B2 · Terminal 2: the backend
 Click **+** for a new terminal:
 ```powershell
-cd D:\projects\AuditLensAi2\backend
+cd "D:\projects\AuditLens AI\backend"
 ```
 ```powershell
 npm start
@@ -321,7 +321,7 @@ In the admin window: **Team & company** → scroll to **Activity log**.
 
 In a terminal:
 ```powershell
-cd D:\projects\AuditLensAi2
+cd "D:\projects\AuditLens AI"
 ```
 ```powershell
 git status

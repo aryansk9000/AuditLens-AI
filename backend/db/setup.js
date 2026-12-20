@@ -1,6 +1,7 @@
 /* ==========================================================================
    db/setup.js - creates the collections, their validation rules and indexes,
    and upgrades accounts created before Phase 2.
+   Phase 3 adds: datasets (uploaded files) and uploadBatches (upload actions).
 
    Validation: MongoDB itself checks every new or changed document against a
    $jsonSchema below. Our controllers also validate, so this is a second safety
@@ -10,6 +11,9 @@
 
 const ROLES = Object.keys(require("../config/roles").ROLES); // admin, analyst, finance, vendor
 const VENDOR_STATUS = ["active", "on_hold", "blocked"];
+const { ALLOWED_EXTENSIONS } = require("../config/uploads");
+// valid = ready · warning = readable with issues · invalid = cannot be read · unchecked = validation could not run
+const DATASET_STATUS = ["valid", "warning", "invalid", "unchecked"];
 
 const COLLECTIONS = {
     companies: {
@@ -103,6 +107,51 @@ const COLLECTIONS = {
             { key: { "cleanedFile.storageName": 1 }, options: { name: "cleaned_file", sparse: true } }
         ]
     },
+    // Phase 3: one document per uploaded file. The original file is kept unchanged in storage/originals.
+    datasets: {
+        validator: {
+            $jsonSchema: {
+                bsonType: "object",
+                required: ["companyId", "batchId", "originalName", "extension", "sizeBytes", "sha256", "storageName", "status", "createdAt"],
+                properties: {
+                    companyId: { bsonType: "objectId" },
+                    batchId: { bsonType: "objectId" },
+                    originalName: { bsonType: "string", minLength: 1, maxLength: 255 },
+                    relativePath: { bsonType: "string", maxLength: 500 },
+                    extension: { enum: ALLOWED_EXTENSIONS },
+                    sizeBytes: { bsonType: ["int", "long", "double"], minimum: 1 },
+                    sha256: { bsonType: "string", pattern: "^[a-f0-9]{64}$" },
+                    storageName: { bsonType: "string" },
+                    status: { enum: DATASET_STATUS },
+                    createdAt: { bsonType: "date" }
+                }
+            }
+        },
+        indexes: [
+            { key: { companyId: 1, createdAt: -1 }, options: { name: "company_time" } },
+            { key: { companyId: 1, batchId: 1 }, options: { name: "company_batch" } },
+            // The same file content can be stored only once per company (duplicate upload protection).
+            { key: { companyId: 1, sha256: 1 }, options: { unique: true, name: "company_sha256_unique" } }
+        ]
+    },
+    // Phase 3: one document per upload action (a single file, several files, or a whole folder).
+    uploadBatches: {
+        validator: {
+            $jsonSchema: {
+                bsonType: "object",
+                required: ["companyId", "source", "label", "fileCount", "status", "createdAt"],
+                properties: {
+                    companyId: { bsonType: "objectId" },
+                    source: { enum: ["single", "files", "folder"] },
+                    label: { bsonType: "string", maxLength: 200 },
+                    fileCount: { bsonType: ["int", "long", "double"], minimum: 1 },
+                    status: { enum: ["uploading", "completed"] },
+                    createdAt: { bsonType: "date" }
+                }
+            }
+        },
+        indexes: [{ key: { companyId: 1, createdAt: -1 }, options: { name: "company_time" } }]
+    },
     businessAudits: {
         validator: null,
         indexes: [{ key: { companyId: 1, _id: -1 }, options: { name: "company_latest" } }]
@@ -169,4 +218,4 @@ async function upgradeLegacyData(db) {
     return legacy.length;
 }
 
-module.exports = { ensureSchema, upgradeLegacyData, ROLES, VENDOR_STATUS };
+module.exports = { ensureSchema, upgradeLegacyData, ROLES, VENDOR_STATUS, DATASET_STATUS };
