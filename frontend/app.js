@@ -3,7 +3,8 @@
    1. Setup and icons          5. Results dashboard (KPIs, charts)
    2. Sign in / create account 6. Findings explorer, schema, remediation
    3. Page routing             7. Analysis history
-   4. Upload + file preview    8. Start-up
+   4. Choose dataset, options  8. Start-up
+      and run (Phase 4)
    Shared helpers (AL.api, AL.toast, AL.icon ...) come from shell.js.
    ========================================================================== */
 (function () {
@@ -13,7 +14,7 @@
     const ALLOWED = ["csv", "tsv", "txt", "xlsx", "xls", "ods", "json", "jsonl", "ndjson", "xml", "parquet"];
     const MAX_MB = 25;
     const PAGE_SIZE = 25;
-    const STAGES = ["Upload", "Validate & load", "Profile schema", "Detect anomalies", "Clean & audit", "Save to history"];
+    const STAGES = ["Upload & validate", "Detect types", "Map columns", "Profile & statistics", "Score quality", "Clean & re-score", "Save report"];
     const SEVERITY_RANK = { high: 3, medium: 2, low: 1 };
     const METHOD_LABELS = { rule: "Business rule", iqr: "IQR statistics", zscore: "Z-score", isolation_forest: "Isolation Forest" };
 
@@ -22,6 +23,11 @@
     let progressTimer = null;
     let shellReady = false;
     let historyRecords = [];
+    let analyticsConfig = null;     // business fields + cleaning options (GET /api/analytics/config)
+    let pickDatasets = [];          // the company's dataset library
+    let selectedDatasetId = null;
+    let currentSource = "library";  // "library" or "upload"
+    let analysisRunning = false;
 
     /* ======================================================================
        1. Setup and icons
@@ -35,9 +41,11 @@
             ["lens", "Business rules, statistics and Isolation Forest together"],
             ["history", "Every change and every analysis kept in your private history"]
         ].map(([icon, text]) => `<li>${AL.icon(icon, 16)}${text}</li>`).join("");
-        [["flowIcon1", "shield"], ["flowIcon2", "columns"], ["flowIcon3", "lens"], ["flowIcon4", "wand"]]
+        [["flowIcon1", "columns"], ["flowIcon2", "analyze"], ["flowIcon3", "shield"], ["flowIcon4", "wand"]]
             .forEach(([id, icon]) => { $(id).innerHTML = AL.icon(icon, 22); });
         $("dropIcon").innerHTML = AL.icon("upload", 26);
+        $("pickSearchIcon").outerHTML = AL.icon("search", 16);
+        $("pickRefreshIcon").outerHTML = AL.icon("refresh", 15);
         $("historySearchIcon").outerHTML = AL.icon("search", 16);
         $("historyBack").innerHTML = `${AL.icon("back", 16)} Back to history`;
     }
@@ -245,17 +253,143 @@
         $("historyView").classList.add("hidden");
         $("workspaceView").classList.remove("hidden");
         AL.setActive("workspace");
-        AL.setTitle("Workspace", "Analyze data");
+        AL.setTitle("Workspace", "Analyze & clean data");
         AL.reveal($("workspaceView"));
+        loadAnalyticsConfig();
+        // Links from the Upload center pre-select one dataset: /auditlens?dataset=<id>
+        const wanted = new URLSearchParams(location.search).get("dataset");
+        if (wanted) {
+            history.replaceState({}, "", location.pathname);
+            setSource("library");
+            selectedDatasetId = wanted;
+        }
+        loadPickList();
     }
 
     /* ======================================================================
-       4. Upload + file preview
+       4. Choose a dataset (library or new upload) + cleaning options + run
        ====================================================================== */
     const extensionOf = name => {
         const match = /\.([^.]+)$/.exec(name || "");
         return match ? match[1].toLowerCase() : "";
     };
+
+    // Labels and help for the cleaning options (the allowed values come from the server).
+    const OPTION_INFO = {
+        trim_whitespace: ["Trim spaces", "Removes spaces at the start and end of text and repeated spaces inside it."],
+        standardize_missing: ["Standardize blanks", "N/A, -, null, ? and similar placeholders become real blanks, so they are counted honestly."],
+        fix_types: ["Fix types", "₹1,200 / (500) / 05-03-2026 become plain numbers and ISO dates (2026-03-05)."],
+        standardize_categories: ["Standardize spellings", "“ACME traders” and “Acme Traders ” become the most common spelling."],
+        drop_empty_rows: ["Remove empty rows", "Rows where every cell is blank."],
+        drop_empty_columns: ["Remove empty columns", "Columns where every cell is blank."],
+        protect_financial: ["Protect financial columns", "Amounts, prices, quantities, tax and IDs are never filled in or capped: a guessed invoice amount is worse than a blank."],
+        remove_duplicates: ["Duplicate rows", "Only exact copies are removed. Near duplicates and repeated document numbers are reported for review.", { exact: "Remove exact copies", none: "Keep every row" }],
+        missing_numeric: ["Missing numbers", "Only for columns that are not protected.", { leave: "Leave blank", median: "Fill with median", mean: "Fill with mean", zero: "Fill with 0" }],
+        missing_text: ["Missing text", "Only for columns that are not protected.", { leave: "Leave blank", mode: "Most common value", unknown: "Write “Unknown”" }],
+        outliers: ["Outliers", "Flagging keeps the value and reports it. Capping moves it to the 1.5 × IQR fence.", { flag: "Flag only (recommended)", cap: "Cap to the IQR fence" }],
+        output_format: ["Cleaned file format", "The format of the new cleaned file.", { same: "Same as original", csv: "CSV", xlsx: "Excel (.xlsx)" }]
+    };
+    const OPTIONS_KEY = "auditlens_clean_options";
+
+    async function loadAnalyticsConfig() {
+        if (analyticsConfig) return analyticsConfig;
+        try {
+            analyticsConfig = await AL.api("/api/analytics/config");
+            renderOptions(savedOptions());
+        } catch (error) {
+            if (!AL.handleAuthError(error)) $("cleanOptions").innerHTML = `<div class="empty">${AL.icon("alert", 16)} ${AL.escape(error.message)}</div>`;
+        }
+        return analyticsConfig;
+    }
+
+    function savedOptions() {
+        try { return { ...analyticsConfig.cleaning.defaults, ...JSON.parse(localStorage.getItem(OPTIONS_KEY) || "{}") }; }
+        catch (_error) { return { ...analyticsConfig.cleaning.defaults }; }
+    }
+
+    function renderOptions(values) {
+        const { defaults, choices } = analyticsConfig.cleaning;
+        const keys = Object.keys(defaults).filter(key => OPTION_INFO[key]);
+        const toggles = keys.filter(key => !choices[key]);
+        const selects = keys.filter(key => choices[key]);
+        $("cleanOptions").innerHTML = `
+            <div class="option-toggles">${toggles.map(key => `<label class="toggle-row" title="${AL.escape(OPTION_INFO[key][1])}">
+                <input type="checkbox" data-option="${key}" ${values[key] ? "checked" : ""}><span class="switch"></span>
+                <span><strong>${OPTION_INFO[key][0]}</strong><small>${AL.escape(OPTION_INFO[key][1])}</small></span></label>`).join("")}</div>
+            <div class="option-selects">${selects.map(key => `<label class="field"><span>${OPTION_INFO[key][0]}</span>
+                <select class="select" data-option="${key}">${choices[key].map(value => `<option value="${value}" ${values[key] === value ? "selected" : ""}>${AL.escape((OPTION_INFO[key][2] || {})[value] || value)}</option>`).join("")}</select>
+                <small class="muted">${AL.escape(OPTION_INFO[key][1])}</small></label>`).join("")}</div>`;
+    }
+
+    function readOptions() {
+        const options = {};
+        $("cleanOptions").querySelectorAll("[data-option]").forEach(input => {
+            options[input.dataset.option] = input.type === "checkbox" ? input.checked : input.value;
+        });
+        return options;
+    }
+
+    function setSource(source) {
+        currentSource = source;
+        $("sourceSeg").dataset.active = source;
+        $("sourceSeg").querySelectorAll("[data-source]").forEach(button => button.classList.toggle("active", button.dataset.source === source));
+        $("sourceLibrary").classList.toggle("hidden", source !== "library");
+        $("sourceUpload").classList.toggle("hidden", source !== "upload");
+        $("clearFileButton").classList.toggle("hidden", source !== "upload" || !selectedFile);
+        updateRunState();
+    }
+
+    function updateRunState() {
+        const dataset = pickDatasets.find(item => item.id === selectedDatasetId);
+        let ready = false;
+        if (currentSource === "library" && dataset) {
+            ready = true;
+            $("runSummary").innerHTML = `Ready to analyse <strong>${AL.escape(dataset.originalName)}</strong> (${AL.number(dataset.rows)} rows × ${AL.number(dataset.columns)} columns).`;
+        } else if (currentSource === "upload" && selectedFile) {
+            ready = true;
+            $("runSummary").innerHTML = `<strong>${AL.escape(selectedFile.name)}</strong> will be uploaded, validated and stored first, then analysed.`;
+        } else {
+            $("runSummary").textContent = currentSource === "library" ? "Choose a dataset from your library." : "Choose a file to upload.";
+        }
+        $("analyzeButton").disabled = !ready || analysisRunning;
+        $("uploadHint").textContent = ready ? "The original file is never changed: a cleaned copy and an Excel report are created." : "Choose a dataset to enable analysis.";
+    }
+
+    async function loadPickList() {
+        $("pickList").innerHTML = '<div class="skeleton" style="height:60px"></div><div class="skeleton" style="height:60px;margin-top:8px"></div>';
+        try {
+            const data = await AL.api("/api/datasets?limit=500");
+            pickDatasets = data.datasets || [];
+            renderPickList();
+        } catch (error) {
+            if (!AL.handleAuthError(error)) $("pickList").innerHTML = `<div class="empty">${AL.icon("alert", 16)} ${AL.escape(error.message)}</div>`;
+        }
+    }
+
+    function renderPickList() {
+        const term = $("pickSearch").value.trim().toLowerCase();
+        const list = pickDatasets.filter(item => !term || `${item.originalName} ${item.relativePath}`.toLowerCase().includes(term));
+        $("pickCount").textContent = `${list.length} of ${pickDatasets.length}`;
+        if (!pickDatasets.length) {
+            $("pickList").innerHTML = `<div class="empty">${AL.icon("info", 16)} Your library is empty. Switch to “Upload new file”, or upload several files in the <a class="link" href="/datasets">Upload center</a>.</div>`;
+            return updateRunState();
+        }
+        $("pickList").innerHTML = list.map(item => {
+            const invalid = item.status === "invalid";
+            const last = item.lastAnalysis;
+            return `<label class="pick ${invalid ? "disabled" : ""} ${item.id === selectedDatasetId ? "selected" : ""}" title="${invalid ? AL.escape(item.mainIssue || "This file could not be read.") : ""}">
+                <input type="radio" name="pickDataset" value="${item.id}" ${invalid ? "disabled" : ""} ${item.id === selectedDatasetId ? "checked" : ""}>
+                <span class="file-badge">${AL.escape(item.extension.replace(".", ""))}</span>
+                <span class="pick-main"><strong>${AL.escape(item.originalName)}</strong>
+                    <small>${item.folder ? `${AL.escape(item.folder)} · ` : ""}${AL.number(item.rows)} rows × ${AL.number(item.columns)} columns · ${AL.bytes(item.sizeBytes)} · uploaded ${AL.escape(AL.timeAgo(item.createdAt))}</small></span>
+                <span class="pick-side">${invalid ? '<span class="badge high">Unreadable</span>'
+                    : last ? `<span class="badge ${last.grade ? "low" : ""}">${last.grade ? `Grade ${AL.escape(last.grade)} · ` : ""}${AL.number(last.reliability, 1)}</span><small>analysed ${AL.escape(AL.timeAgo(last.at))}</small>`
+                    : '<span class="badge">Not analysed</span>'}</span></label>`;
+        }).join("") || '<div class="empty">No dataset matches your search.</div>';
+        const chosen = $("pickList").querySelector(".pick.selected");
+        if (chosen) chosen.scrollIntoView({ block: "nearest" });
+        updateRunState();
+    }
 
     function bindUpload() {
         const dropzone = $("dropzone");
@@ -270,7 +404,7 @@
             event.preventDefault();
             dropzone.classList.remove("dragover");
             const files = event.dataTransfer.files;
-            if (files.length > 1) AL.toast("Only one file can be analyzed at a time. Using the first one.", "info");
+            if (files.length > 1) AL.toast("Only one file can be analyzed at a time. Using the first one. (The Upload center takes many files.)", "info");
             if (files[0]) selectFile(files[0]);
         });
         // Stop the browser from opening a file dropped outside the drop zone.
@@ -281,7 +415,27 @@
             if ($("dataset").files[0]) selectFile($("dataset").files[0]);
         };
         $("clearFileButton").onclick = clearFile;
-        $("analyzeButton").onclick = analyzeSelectedFile;
+        $("analyzeButton").onclick = runAnalysis;
+        $("sourceSeg").onclick = event => {
+            const button = event.target.closest("[data-source]");
+            if (button) setSource(button.dataset.source);
+        };
+        $("pickList").onchange = event => {
+            if (event.target.name !== "pickDataset") return;
+            selectedDatasetId = event.target.value;
+            $("pickList").querySelectorAll(".pick").forEach(label => label.classList.toggle("selected", label.contains(event.target)));
+            updateRunState();
+        };
+        let timer;
+        $("pickSearch").oninput = () => { clearTimeout(timer); timer = setTimeout(renderPickList, 150); };
+        $("pickRefresh").onclick = loadPickList;
+        $("resetOptions").onclick = () => {
+            if (!analyticsConfig) return;
+            localStorage.removeItem(OPTIONS_KEY);
+            renderOptions({ ...analyticsConfig.cleaning.defaults });
+            AL.toast("Cleaning options reset to the safe defaults.", "info");
+        };
+        $("cleanOptions").onchange = () => localStorage.setItem(OPTIONS_KEY, JSON.stringify(readOptions()));
     }
 
     function rejectFile(message) {
@@ -308,10 +462,9 @@
         $("fileCard").classList.remove("hidden");
         $("clearFileButton").classList.remove("hidden");
         $("progressBox").classList.add("hidden");
-        $("analyzeButton").disabled = false;
-        $("uploadHint").textContent = "Ready. Click “Analyze dataset” to start.";
         $("dropTitle").textContent = "Drop another file to replace it";
         renderPreview(file, extension);
+        updateRunState();
     }
 
     function clearFile() {
@@ -319,9 +472,8 @@
         previewToken++;
         $("dataset").value = "";
         ["fileCard", "previewBox", "progressBox", "clearFileButton"].forEach(id => $(id).classList.add("hidden"));
-        $("analyzeButton").disabled = true;
-        $("uploadHint").textContent = "Choose a file to enable analysis.";
         $("dropTitle").textContent = "Drop your dataset here";
+        updateRunState();
     }
 
     // Splits one CSV/TSV line, respecting "quoted, values".
@@ -398,27 +550,28 @@
         box.classList.remove("hidden");
     }
 
-    /* ----- progress bar: upload % is real; the server phase shows elapsed time ----- */
+    /* ----- progress bar: the upload % is real; the analysis shows elapsed time (no fake percentages) ----- */
     function setBar(fraction) {
         const percent = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
         $("progressBar").firstElementChild.style.width = `${percent}%`;
         $("progressValue").textContent = `${percent}%`;
     }
 
-    function startProgress() {
+    function startProgress(withUpload) {
         $("progressBox").classList.remove("hidden");
         $("progressBar").classList.remove("indeterminate");
-        $("progressText").textContent = "Uploading file…";
-        $("stages").innerHTML = STAGES.map(stage => `<span class="stage">${AL.icon("check", 12)}${stage}</span>`).join("");
+        $("stages").innerHTML = STAGES.filter(stage => withUpload || stage !== "Upload & validate")
+            .map(stage => `<span class="stage">${AL.icon("check", 12)}${stage}</span>`).join("");
         setBar(0);
+        if (withUpload) $("progressText").textContent = "Uploading file…";
+        else serverPhase();
     }
 
     function serverPhase() {
         if (progressTimer) return;
-        setBar(1);
-        $("stages").firstElementChild.classList.add("on");
+        if (currentSource === "upload") $("stages").firstElementChild.classList.add("on");
         $("progressBar").classList.add("indeterminate");
-        $("progressText").textContent = "Upload complete. The server is analyzing your data…";
+        $("progressText").textContent = "Python is profiling, scoring and cleaning your data…";
         const started = Date.now();
         $("progressValue").textContent = "0s";
         progressTimer = setInterval(() => {
@@ -431,11 +584,12 @@
         progressTimer = null;
         $("progressBar").classList.remove("indeterminate");
         if (ok) {
+            const seconds = $("progressValue").textContent;
             setBar(1);
             document.querySelectorAll("#stages .stage").forEach((stage, index) => {
                 setTimeout(() => stage.classList.add("on"), index * 90);
             });
-            $("progressText").textContent = "Done. Your results are below.";
+            $("progressText").textContent = `Done in ${seconds}. Your report is below.`;
         } else {
             $("progressBar").firstElementChild.style.width = "0";
             $("progressValue").textContent = "—";
@@ -443,52 +597,100 @@
         }
     }
 
-    function uploadWithProgress(file) {
-        return new Promise((resolve, reject) => {
+    // Phase 3 upload API: open a batch, send the file with real upload progress, close the batch.
+    async function uploadToLibrary(file) {
+        const created = await AL.api("/api/datasets/batches", AL.json("POST", { source: "single", fileCount: 1, totalBytes: file.size, label: file.name }));
+        const batchId = created.batch.id;
+        const data = await new Promise((resolve, reject) => {
             const xhr = new XMLHttpRequest();
-            xhr.open("POST", "/api/upload");
+            xhr.open("POST", "/api/datasets/upload");
             xhr.setRequestHeader("Authorization", `Bearer ${AL.token()}`);
             xhr.timeout = 10 * 60 * 1000;
             xhr.upload.onprogress = event => { if (event.lengthComputable) setBar(event.loaded / event.total); };
-            xhr.upload.onload = serverPhase;
+            xhr.upload.onload = () => { $("progressText").textContent = "Validating the file…"; };
             xhr.onload = () => {
-                let data = {};
-                try { data = JSON.parse(xhr.responseText || "{}"); } catch (_error) { data = {}; }
-                if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
-                const error = new Error(typeof data.detail === "string" ? data.detail : (data.error || `Upload failed (HTTP ${xhr.status}).`));
+                let body = {};
+                try { body = JSON.parse(xhr.responseText || "{}"); } catch (_error) { body = {}; }
+                if (xhr.status >= 200 && xhr.status < 300) return resolve(body);
+                const error = new Error(body.error || body.message || `Upload failed (HTTP ${xhr.status}).`);
                 error.status = xhr.status;
                 reject(error);
             };
             xhr.onerror = () => reject(new Error("Could not reach the server. Is the backend running?"));
-            xhr.ontimeout = () => reject(new Error("The analysis took too long and was stopped."));
+            xhr.ontimeout = () => reject(new Error("The upload took too long and was stopped."));
             const form = new FormData();
-            form.append("dataset", file);
+            form.append("batchId", batchId);
+            form.append("relativePath", file.name);
+            form.append("file", file);
             xhr.send(form);
+        });
+        await AL.api(`/api/datasets/batches/${batchId}/complete`, AL.json("POST", { rejected: 0 })).catch(() => null);
+        if (data.status === "duplicate") {
+            if (!data.duplicateOf) throw new Error("This file was already uploaded.");
+            AL.toast(`This exact file is already in your library as “${data.duplicateOf.originalName}”. Analysing that copy.`, "info", 6000);
+            return data.duplicateOf.id;
+        }
+        if (data.status === "invalid") {
+            const issue = (data.dataset.validation.issues || []).find(item => item.level === "error");
+            throw new Error(`The file is stored, but it cannot be read: ${issue ? issue.message : "unknown problem"}`);
+        }
+        return data.dataset.id;
+    }
+
+    async function analyzeStored(datasetId, options) {
+        const data = await AL.api(`/api/datasets/${encodeURIComponent(datasetId)}/analyze`, AL.json("POST", { options }));
+        return data.history;
+    }
+
+    function showReport(container, record, subtitlePrefix) {
+        AL.renderReport(container, record, {
+            title: record.originalFilename,
+            subtitle: `${subtitlePrefix} · ${String(record.format || "").toUpperCase()} · ${AL.number(record.dataset?.rows)} rows · took ${AL.number((record.processing?.durationMs || 0) / 1000, 1)} s · saved to your history`,
+            fields: (analyticsConfig && analyticsConfig.fields) || [],
+            onRerun: AL.can("analysis:run") && record.datasetId ? async options => {
+                const fresh = await analyzeStored(record.datasetId, options || readOptions());
+                showReport(container, fresh, "Re-analysed just now with your mapping");
+                AL.toast(`Analysis updated: grade ${fresh.quality.after.grade}, score ${AL.number(fresh.quality.after.overall_score, 2)}.`, "success");
+                container._openTab && container._openTab("schema");
+            } : null
         });
     }
 
-    async function analyzeSelectedFile() {
-        if (!selectedFile) return;
-        const file = selectedFile;
+    async function runAnalysis() {
+        if (analysisRunning) return;
+        await loadAnalyticsConfig();
+        const options = readOptions();
+        const fromUpload = currentSource === "upload";
+        if (fromUpload ? !selectedFile : !selectedDatasetId) return;
+        analysisRunning = true;
         AL.setBusy($("analyzeButton"), true);
         $("clearFileButton").disabled = true;
-        startProgress();
+        startProgress(fromUpload);
         try {
-            const data = await uploadWithProgress(file);
-            serverPhase(); // in case the browser skipped the upload "load" event
+            let datasetId = selectedDatasetId;
+            if (fromUpload) {
+                datasetId = await uploadToLibrary(selectedFile);
+                serverPhase();
+            }
+            const record = await analyzeStored(datasetId, options);
             finishProgress(true);
-            AL.toast("Analysis complete. Explore the results below.", "success");
-            renderDashboard($("resultArea"), data, {
-                title: file.name,
-                subtitle: `Analyzed just now · ${AL.bytes(file.size)} · saved to your history`
-            });
+            AL.toast(`Analysis complete: grade ${record.quality.after.grade}, quality score ${AL.number(record.quality.after.overall_score, 2)}.`, "success");
+            showReport($("resultArea"), record, "Analysed just now");
+            if (fromUpload) {
+                clearFile();
+                selectedDatasetId = datasetId;
+                setSource("library");
+            }
+            loadPickList();
             setTimeout(() => $("resultArea").scrollIntoView({ behavior: AL.reducedMotion ? "auto" : "smooth", block: "start" }), 200);
         } catch (error) {
             finishProgress(false, error.message);
             if (!AL.handleAuthError(error)) AL.toast(error.message, "error", 8000);
         } finally {
+            analysisRunning = false;
             AL.setBusy($("analyzeButton"), false);
             $("clearFileButton").disabled = false;
+            updateRunState();
         }
     }
 
@@ -887,6 +1089,8 @@
         draw("auto");
     }
 
+    AL.renderFindings = renderFindings;   // reused by the Phase 4 report (report.js)
+
     /* ======================================================================
        7. Analysis history
        ====================================================================== */
@@ -929,7 +1133,7 @@
             <span class="kpi-top">${label}${AL.icon(icon, 18)}</span><strong data-count="${value ?? ""}" data-dec="${decimals}">—</strong><small>${foot}</small></div>`;
         $("historyStats").innerHTML =
             stat("history", "Analyses", total, 0, `by everyone in ${(AL.user().company || {}).name || "your company"}`) +
-            stat("shield", "Average reliability", average, 1, "after cleaning") +
+            stat("shield", "Average quality score", average, 1, "after cleaning") +
             stat("wand", "Changes applied", changes, 0, "across all analyses");
         $("historyStats").querySelectorAll("[data-count]").forEach(element =>
             AL.countUp(element, element.dataset.count === "" ? null : Number(element.dataset.count), Number(element.dataset.dec)));
@@ -949,7 +1153,7 @@
 
         if (!historyRecords.length) {
             $("historyList").innerHTML = `<div class="empty">${AL.icon("info", 16)} No analyses yet.${AL.can("analysis:run") ? `<br><br>
-                <button class="btn btn-primary btn-sm" type="button" data-go="workspace">${AL.icon("upload", 15)} Analyze your first dataset</button>` : "<br>Data analysts and administrators can upload datasets."}</div>`;
+                <button class="btn btn-primary btn-sm" type="button" data-go="workspace">${AL.icon("analyze", 15)} Analyze your first dataset</button>` : "<br>Data analysts and administrators can run analyses."}</div>`;
             return;
         }
         if (!list.length) {
@@ -958,12 +1162,16 @@
         }
         $("historyList").innerHTML = `<div class="history-grid">${list.map(record => {
             const score = recordScore(record);
-            const color = score >= 75 ? "#1fa35f" : score >= 50 ? "#e0930f" : "#d93a3a";
+            const color = score >= 85 ? "#1fa35f" : score >= 70 ? "#e0930f" : "#d93a3a";
+            const grade = record.quality?.after?.grade;
+            const docType = record.mapping?.document_type?.label;
             return `<article class="h-card reveal">
                 <div class="ring" style="--ring-color:${color}" data-p="${score}"><span>${AL.number(score, 0)}</span></div>
                 <div style="min-width:0"><h4 title="${AL.escape(record.originalFilename)}">${AL.escape(record.originalFilename)}</h4>
                     <small>${new Date(record.createdAt).toLocaleString()} · by ${AL.escape(record.createdByName || "—")}</small>
                     <div class="chips"><span class="badge navy">${AL.escape(String(record.format || "").toUpperCase())}</span>
+                        ${grade ? `<span class="badge ${["A", "B"].includes(grade) ? "low" : grade === "C" ? "medium" : "high"}">Grade ${AL.escape(grade)}</span>` : ""}
+                        ${docType ? `<span class="badge blue">${AL.escape(docType)}</span>` : ""}
                         <span class="badge">${AL.number(record.dataset?.originalRows)} rows</span>
                         <span class="badge low">${AL.number(record.dataset?.changesApplied || 0)} changes</span></div></div>
                 <div class="h-actions">
@@ -1017,6 +1225,17 @@
             const data = await AL.api(`/api/history/${encodeURIComponent(id)}`);
             const record = data.history;
             AL.setTitle("Analysis history", record.originalFilename);
+            if (record.analyticsVersion >= 4) {
+                // Phase 4 records: the tabbed data quality report
+                await loadAnalyticsConfig();
+                AL.renderReport($("historyDashboard"), record, {
+                    title: record.originalFilename,
+                    subtitle: `Analysed ${new Date(record.createdAt).toLocaleString()} by ${record.createdByName || "—"} · ${String(record.format || "").toUpperCase()} · ${AL.number(record.dataset?.rows)} rows · took ${AL.number((record.processing?.durationMs || 0) / 1000, 1)} s`,
+                    fields: (analyticsConfig && analyticsConfig.fields) || []
+                });
+                return;
+            }
+            // Older records (Phases 1-3) keep their original dashboard.
             renderDashboard($("historyDashboard"), historyToResult(record), {
                 title: record.originalFilename,
                 subtitle: `Analyzed ${new Date(record.createdAt).toLocaleString()} by ${record.createdByName || "—"} · ${String(record.format || "").toUpperCase()} · took ${AL.number((record.processing?.durationMs || 0) / 1000, 1)} s`

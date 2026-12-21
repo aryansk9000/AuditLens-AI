@@ -302,7 +302,6 @@ Your `.env` must contain these lines (your JWT_SECRET will be different):
 ```
 PORT=8080
 MONGODB_URI=mongodb://127.0.0.1:27017/auditlens_ai
-ML_SERVICE_URL=http://127.0.0.1:8000
 JWT_SECRET=<your long random value>
 JWT_EXPIRES_IN=7d
 MAX_UPLOAD_MB=25
@@ -345,6 +344,8 @@ You need **two servers running at the same time**, each in its own terminal.
 Don't close these terminals while you use the app.
 
 ## Step D1 · Terminal 1: the Python service
+
+> **From Phase 4 on, skip this step.** The backend starts Python by itself, so only Step D2 (`npm start`) is needed. See `PHASE4.md`.
 
 Click **+** for a new terminal, then run these one at a time:
 ```powershell

@@ -5,6 +5,7 @@
    ========================================================================== */
 const AppError = require("../utils/AppError");
 const { collection, toObjectId } = require("../services/db.service");
+const { toClient } = require("./analysis.controller");
 
 // GET /api/history?limit=100
 async function listHistory(req, res) {
@@ -18,8 +19,9 @@ async function listHistory(req, res) {
         { $lookup: { from: "users", localField: "user", foreignField: "_id", as: "author", pipeline: [{ $project: { name: 1 } }] } },
         {
             $project: {
-                originalFilename: 1, format: 1, dataset: 1, cleanedFile: 1, processing: 1, createdAt: 1,
-                "quality.before.overall_score": 1, "quality.after.overall_score": 1,
+                originalFilename: 1, format: 1, dataset: 1, cleanedFile: 1, processing: 1, createdAt: 1, datasetId: 1, analyticsVersion: 1,
+                "quality.before.overall_score": 1, "quality.after.overall_score": 1, "quality.before.grade": 1, "quality.after.grade": 1,
+                "mapping.document_type.label": 1, "cleaning.changes_total": 1, "cleaning.rows_removed": 1,
                 createdByName: { $ifNull: [{ $first: "$author.name" }, "Former member"] }
             }
         }
@@ -37,7 +39,7 @@ async function getHistoryItem(req, res) {
     if (!record) throw new AppError("Analysis history record not found.", 404, "HISTORY_NOT_FOUND");
 
     const author = record.user ? await collection("users").findOne({ _id: record.user }, { projection: { name: 1 } }) : null;
-    res.json({ success: true, history: { ...record, createdByName: author ? author.name : "Former member" } });
+    res.json({ success: true, history: toClient(record, author ? author.name : "Former member") });
 }
 
 module.exports = { listHistory, getHistoryItem };

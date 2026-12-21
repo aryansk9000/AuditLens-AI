@@ -74,7 +74,7 @@ Your first GitHub upload accidentally included the old Phase 1 copy that sits **
 the project (the inner `AuditLensAi` folder). The `.gitignore` file now excludes it.
 This command removes it **from GitHub only**. The folder on your PC is not deleted:
 ```powershell
-cd "D:\projects\AuditLens AI"
+cd "D:\projects\AuditLens AI\backend"
 ```
 ```powershell
 git rm -r --cached AuditLensAi

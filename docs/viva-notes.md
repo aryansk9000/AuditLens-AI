@@ -226,3 +226,82 @@ A `$jsonSchema` validator (required fields, extension enum, `sizeBytes ≥ 1`, S
 
 **Q: How is it tested?**
 `npm test`: 6 Phase 3 API tests (folder upload with all statuses, bad uploads, filters and summary, company isolation, roles, delete and re-upload). `pytest test_inspector.py`: 20 tests that build every format plus broken files and check the inspector's answers.
+
+## Phase 4: Data analytics and cleaning
+
+### The flow
+`POST /api/datasets/:id/analyze {options}` → Node validates the options against `config.json` → `child_process` runs
+`analyze_dataset.py` (JSON on stdin, JSON on stdout) → read → **schema detection** → **column mapping** → profiling,
+missing values, duplicates → **descriptive statistics** → **quality score (before)** → **cleaning** → quality score (after)
+→ cleaned copy + Excel report → one `analysishistories` record (`analyticsVersion: 4`).
+
+### Likely questions
+
+**Q: How do you detect a column's type?**
+From the **values**, not the name. Every cell is first read as text (`dtype=str, keep_default_na=False`) so nothing is
+guessed by pandas. Then each type is tried in order (yes/no → date → number → email/URL → phone → ID → category → text).
+A type wins when **≥ 80 %** of the filled cells parse as it; the rest are reported as **invalid** with row numbers
+(e.g. `"ten"` in Qty). Numbers accept ₹, commas, `(500)` for negatives and `%`. Integer columns named like IDs and ≥ 95 % unique
+become **identifiers**, so they are never averaged.
+
+**Q: How do you handle 05/03/2026: 5 March or 3 May?**
+If any value has a day > 12 in the first position, the column is day-first; in the second, month-first. If no value decides it,
+we use **day-first** (the Indian convention) and the report shows an *ambiguous dates* note so a person can check.
+
+**Q: What is column mapping and why is it needed?**
+Different files call the same thing differently (`Inv No.`, `Bill #`, `invoice_no`). We map each column to one of **27 standard
+business fields** using normalised names, synonyms, abbreviations (`qty`, `amt`, `no`), fuzzy matching (`difflib`), type
+compatibility (a date column can't be *Quantity*) and value prefixes (`INV-`, `PO-`, `GRN-`). The **document type** is scored from the
+fields found. Phase 5 needs this to join POs, GRNs and invoices. A user's correction is stored on the dataset and always wins.
+
+**Q: What are disguised missing values?**
+Cells that look filled but mean "nothing": `N/A`, `-`, `null`, `?`, `none`. Counting them as filled would overstate completeness,
+so we count them as missing and the cleaning step turns them into real blanks. We deliberately did **not** treat `unknown`
+as missing, because it can be a real category value.
+
+**Q: Exact vs near duplicates vs repeated keys?**
+Exact = every original cell identical (removed if the option is on). Near = identical after lower-casing and trimming
+(**only reported**, since deleting could lose data). Repeated **document numbers** are classified: *line items* (same invoice,
+different items: normal), *exact copy*, or **conflict** (same invoice number, different amount/vendor: suspicious, high severity).
+
+**Q: Which descriptive statistics do you compute, and why median not mean?**
+Count, sum, mean, median, mode, standard deviation, variance, min/max, range, Q1/Q3, IQR, P5/P95, **skewness, kurtosis**
+(SciPy, bias-corrected), coefficient of variation, IQR and z-score outliers, and a **normality test** (Shapiro–Wilk up to 5000
+values, D'Agostino above). Business amounts are usually right-skewed (a few huge invoices), so the **median** is the typical value;
+the report says so when skewness > 1. Correlation: Pearson (linear) and Spearman (rank) with **p-values** (significant if p < 0.05).
+
+**Q: How is the quality score calculated?**
+Five dimensions, each 0–100, weighted: **completeness 30 %** (filled cells), **validity 25 %** (cells matching their type and rules
+such as no negative quantities, no future invoice dates), **uniqueness 20 %** (no exact duplicates or conflicting keys),
+**consistency 15 %** (half formats/spellings, half arithmetic `amount = qty × price + tax − discount`), **plausibility 10 %**
+(numbers inside 3 × IQR). Score = weighted sum. Grades: A ≥ 95, B ≥ 85, C ≥ 70, D ≥ 50, else E; **any high-severity issue caps
+the grade at B**, because a file with billing errors must not look "excellent". **Row health** = % of rows with no problem at all.
+
+**Q: Why does the demo file score 97 but only 45 % row health?**
+The score is per **cell**: 7 missing cells out of 420 is small. Row health is per **row**: problems are spread over many rows.
+Both are shown because they answer different questions ("how much is wrong?" vs "how many records need a look?").
+
+**Q: Why don't you fill in missing amounts or cap outliers in money columns?**
+A guessed invoice amount is worse than a blank: it hides a problem an auditor must see, and it would change totals. With
+`protect_financial` (default on), amounts, prices, quantities, tax and IDs are **never imputed or capped**. Outliers are **flagged**
+by default; capping (to the 1.5 × IQR fence) is optional and only for unprotected columns.
+
+**Q: How do you preserve the original and keep an audit trail?**
+The original stays read-only in `storage/originals`. Cleaning works on a copy and writes a **new** file. Every change is
+logged: step, row (file row number), column, old value, new value. The report has the full log; the test checks that the original's
+SHA-256 hash is unchanged after analysis.
+
+**Q: Why did you remove FastAPI?**
+The brief says Node runs Python through `child_process` with JSON. One process per analysis means no second server to start,
+no port 8000, and the same bridge (`python.service.js`) as validation. Cost: about 1 s Python start-up per run, which is fine for
+batch analysis.
+
+**Q: How do Node and Python agree on the options and business fields?**
+Both read the same `mlservices/app/analytics/config.json`. Node refuses unknown options or values with **400** before Python runs;
+Python validates again (`ValueError` → `{ok:false}`).
+
+**Q: How is Phase 4 tested?**
+`pytest test_analytics.py` (16): types, dates, numeric IDs, mapping, missing, duplicates, statistics compared with NumPy/SciPy,
+quality arithmetic, grade cap, cleaning log, and the full pipeline on the synthetic messy file (original hash unchanged, report sheets).
+`npm test` adds 7 API tests: full analysis and downloads, option validation, mapping validation and re-run, company isolation
+and roles, error clean-up, and health. The demo data is a **clearly labelled synthetic** file with planted problems.

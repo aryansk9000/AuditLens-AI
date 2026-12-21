@@ -68,7 +68,7 @@ def _sniff_delimiter(text, extension):
         return "," if extension == ".csv" else "\t"
 
 
-def _read_delimited(path, extension, info):
+def _read_delimited(path, extension, info, as_text=False):
     with open(path, "rb") as handle:
         raw = handle.read()
     text, encoding = _decode(raw)
@@ -91,6 +91,10 @@ def _read_delimited(path, extension, info):
         info["issues"].append(_issue("warning", "DUPLICATE_HEADERS", f"Repeated column name(s): {', '.join(duplicates[:5])}. They were renamed with .1, .2 for the preview."))
 
     try:
+        if as_text:
+            # Phase 4 analysis: every cell as typed in the file ("N/A" stays "N/A", "007" stays "007").
+            return pd.read_csv(io.StringIO(text.lstrip("\ufeff")), sep=delimiter, skip_blank_lines=True,
+                               dtype=str, keep_default_na=False)
         return pd.read_csv(io.StringIO(text.lstrip("\ufeff")), sep=delimiter, skip_blank_lines=True)
     except pd.errors.ParserError as error:
         raise FileProblem(f"Rows have different numbers of cells ({str(error).splitlines()[-1].strip()}). Check for an unquoted separator inside a value.")
@@ -163,9 +167,9 @@ def _read_parquet(path):
         raise FileProblem(f"This Parquet file could not be opened: {error}")
 
 
-def read_table(path, extension, info):
+def read_table(path, extension, info, as_text=False):
     if extension in {".csv", ".tsv", ".txt"}:
-        return _read_delimited(path, extension, info)
+        return _read_delimited(path, extension, info, as_text)
     if extension in {".xlsx", ".xls", ".ods"}:
         return _read_excel(path, info)
     if extension == ".json":

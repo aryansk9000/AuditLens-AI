@@ -125,6 +125,9 @@
     };
 
     // Expired or invalid login: forget it and go back to the sign-in screen.
+    // Options for AL.api that send a JSON body: AL.api(url, AL.json("POST", { ... }))
+    AL.json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
     AL.handleAuthError = error => {
         if (error && error.status === 401) {
             AL.clearSession();
@@ -513,8 +516,8 @@
             <nav class="side-nav" aria-label="Main">${navHtml(user)}</nav>
             <div class="side-note">
                 <strong>Build progress</strong>
-                Phase 3 of 11 complete: file and folder upload with validation and preview.
-                <div class="side-progress"><i style="width:${Math.round(300 / 11)}%"></i></div>
+                Phase 4 of 11 complete: data analytics, quality scoring and cleaning.
+                <div class="side-progress"><i style="width:${Math.round(400 / 11)}%"></i></div>
             </div>
             <div class="side-user">
                 <a class="side-user-link" href="/account" title="My account">
@@ -581,10 +584,10 @@
         box.innerHTML =
             pill("API", !!data, data ? "Backend is reachable" : "Backend is not reachable") +
             pill("Database", data && data.database === "connected", `MongoDB: ${data ? data.database : "unknown"}`) +
-            pill("ML service", data && data.mlService === "healthy", `Python ML service: ${data ? data.mlService : "unknown"}`);
+            pill("Python", data && data.python === "ready", `Python analytics (child_process): ${data ? data.python : "unknown"}`);
         if (button) setTimeout(() => button.classList.remove("spinning"), 400);
         if (manual) {
-            const allOk = data && data.database === "connected" && data.mlService === "healthy";
+            const allOk = data && data.database === "connected" && data.python === "ready";
             AL.toast(allOk ? "All systems are running." : "Some services are not running. Hover the red pills for details.", allOk ? "success" : "error");
         }
     };

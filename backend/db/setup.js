@@ -104,7 +104,9 @@ const COLLECTIONS = {
         },
         indexes: [
             { key: { companyId: 1, createdAt: -1 }, options: { name: "company_time" } },
-            { key: { "cleanedFile.storageName": 1 }, options: { name: "cleaned_file", sparse: true } }
+            { key: { "cleanedFile.storageName": 1 }, options: { name: "cleaned_file", sparse: true } },
+            // Phase 4: "all analyses of this dataset", newest first
+            { key: { companyId: 1, datasetId: 1, createdAt: -1 }, options: { name: "company_dataset_time" } }
         ]
     },
     // Phase 3: one document per uploaded file. The original file is kept unchanged in storage/originals.

@@ -140,16 +140,16 @@
                 <div class="hero">
                     <div>
                         <span class="eyebrow">Data reliability workspace</span>
-                        <h2>Upload a dataset. Get every issue explained.</h2>
-                        <p>AuditLens AI reads your file, works out its schema, checks quality, detects anomalies
-                            with rules, statistics and Isolation Forest, cleans what is safe to clean and records every change.</p>
+                        <h2>Profile, clean and score any business file.</h2>
+                        <p>AuditLens AI detects every column's type and business meaning, finds missing values and duplicates,
+                            computes descriptive statistics, scores data quality on five dimensions, then cleans a copy and logs every change.</p>
                     </div>
                     <div class="flow" aria-label="Analysis pipeline">
-                        <div class="flow-step"><span id="flowIcon1"></span>Validate</div>
+                        <div class="flow-step"><span id="flowIcon1"></span>Detect</div>
                         <div class="flow-line"></div>
                         <div class="flow-step"><span id="flowIcon2"></span>Profile</div>
                         <div class="flow-line"></div>
-                        <div class="flow-step"><span id="flowIcon3"></span>Detect</div>
+                        <div class="flow-step"><span id="flowIcon3"></span>Score</div>
                         <div class="flow-line"></div>
                         <div class="flow-step"><span id="flowIcon4"></span>Clean</div>
                     </div>
@@ -158,39 +158,72 @@
                 <section class="card reveal" id="uploadCard">
                     <div class="section-head">
                         <div>
-                            <h3>Analyze a dataset</h3>
-                            <p>Quick analysis of one file, up to 25 MB. Need many files or a whole folder, with the originals kept?
-                                Use the <a href="/datasets" class="link">Upload center</a>.</p>
+                            <h3><span class="step-no">1</span> Choose a dataset</h3>
+                            <p>Pick a file you already uploaded, or upload a new one. The original is stored unchanged; the analysis works on a copy.
+                                Many files or whole folders? Use the <a href="/datasets" class="link">Upload center</a>.</p>
+                        </div>
+                        <div class="seg source-seg" id="sourceSeg" data-active="library" role="tablist">
+                            <span class="seg-ind"></span>
+                            <button type="button" class="active" data-source="library" role="tab">From library</button>
+                            <button type="button" data-source="upload" role="tab">Upload new file</button>
                         </div>
                     </div>
 
-                    <label class="dropzone" id="dropzone" for="dataset">
-                        <span class="drop-icon" id="dropIcon"></span>
-                        <strong id="dropTitle">Drop your dataset here</strong>
-                        <small>or click to browse your computer</small>
-                        <span class="formats">
-                            <span>CSV</span><span>TSV</span><span>TXT</span><span>XLSX</span><span>XLS</span><span>ODS</span>
-                            <span>JSON</span><span>JSONL</span><span>NDJSON</span><span>XML</span><span>PARQUET</span>
-                        </span>
-                        <input id="dataset" name="dataset" type="file" hidden
-                               accept=".csv,.tsv,.txt,.xlsx,.xls,.ods,.json,.jsonl,.ndjson,.xml,.parquet">
-                    </label>
+                    <div id="sourceLibrary">
+                        <div class="toolbar">
+                            <div class="search"><span id="pickSearchIcon"></span><input class="input" id="pickSearch" type="search" placeholder="Search your datasets"></div>
+                            <button class="btn btn-secondary btn-sm" id="pickRefresh" type="button"><span id="pickRefreshIcon"></span> Refresh</button>
+                            <span class="count" id="pickCount"></span>
+                        </div>
+                        <div id="pickList" class="pick-list"></div>
+                    </div>
 
-                    <div id="fileCard" class="file-card hidden"></div>
-                    <div id="previewBox" class="preview hidden"></div>
+                    <div id="sourceUpload" class="hidden">
+                        <label class="dropzone" id="dropzone" for="dataset">
+                            <span class="drop-icon" id="dropIcon"></span>
+                            <strong id="dropTitle">Drop your dataset here</strong>
+                            <small>or click to browse your computer</small>
+                            <span class="formats">
+                                <span>CSV</span><span>TSV</span><span>TXT</span><span>XLSX</span><span>XLS</span><span>ODS</span>
+                                <span>JSON</span><span>JSONL</span><span>NDJSON</span><span>XML</span><span>PARQUET</span>
+                            </span>
+                            <input id="dataset" name="dataset" type="file" hidden
+                                   accept=".csv,.tsv,.txt,.xlsx,.xls,.ods,.json,.jsonl,.ndjson,.xml,.parquet">
+                        </label>
+                        <div id="fileCard" class="file-card hidden"></div>
+                        <div id="previewBox" class="preview hidden"></div>
+                    </div>
+                </section>
 
+                <section class="card reveal" id="optionsCard">
+                    <div class="section-head">
+                        <div>
+                            <h3><span class="step-no">2</span> Cleaning options</h3>
+                            <p>Every step is optional and every change is logged. The defaults are safe for financial data.</p>
+                        </div>
+                        <button class="btn btn-ghost btn-sm" id="resetOptions" type="button">Reset to defaults</button>
+                    </div>
+                    <div id="cleanOptions" class="option-grid"><div class="skeleton" style="height:120px"></div></div>
+                </section>
+
+                <section class="card reveal" id="runCard">
+                    <div class="section-head">
+                        <div>
+                            <h3><span class="step-no">3</span> Run the analysis</h3>
+                            <p id="runSummary">Choose a dataset first.</p>
+                        </div>
+                    </div>
                     <div id="progressBox" class="progress-box hidden">
                         <div class="progress-label"><span id="progressText">Uploading…</span><span id="progressValue" class="mono">0%</span></div>
                         <div class="progress" id="progressBar"><i></i></div>
                         <div class="stages" id="stages"></div>
                     </div>
-
                     <div class="upload-actions">
                         <button class="btn btn-primary" id="analyzeButton" type="button" disabled>
-                            <span class="spinner"></span><span class="btn-label-idle">Analyze dataset</span><span class="btn-label-busy">Analyzing…</span>
+                            <span class="spinner"></span><span class="btn-label-idle">Analyze &amp; clean</span><span class="btn-label-busy">Analyzing…</span>
                         </button>
                         <button class="btn btn-ghost hidden" id="clearFileButton" type="button">Remove file</button>
-                        <span class="hint" id="uploadHint">Choose a file to enable analysis.</span>
+                        <span class="hint" id="uploadHint">Choose a dataset to enable analysis.</span>
                     </div>
                 </section>
 
@@ -210,8 +243,8 @@
                             <select class="select" id="historySort" aria-label="Sort history">
                                 <option value="newest">Newest first</option>
                                 <option value="oldest">Oldest first</option>
-                                <option value="best">Highest reliability</option>
-                                <option value="worst">Lowest reliability</option>
+                                <option value="best">Highest score</option>
+                                <option value="worst">Lowest score</option>
                             </select>
                             <span class="count" id="historyCount"></span>
                         </div>
@@ -228,6 +261,7 @@
 </div>
 
 <script src="/shell.js"></script>
+<script src="/report.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

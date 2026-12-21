@@ -28,7 +28,8 @@ const validate = require("../utils/validate");
 const { collection, toObjectId, ObjectId } = require("../services/db.service");
 const { logActivity } = require("../services/activity.service");
 const { runPythonScript } = require("../services/python.service");
-const { runAnalysis } = require("./analysis.controller");
+const { runAnalysis, toClient } = require("./analysis.controller");
+const { validateCleaningOptions, validateMapping } = require("../config/analytics");
 const { FORMATS, LIMITS, MB } = require("../config/uploads");
 const { DATASET_STATUS } = require("../db/setup");
 
@@ -115,7 +116,9 @@ function toSummary(dataset) {
         lastAnalysis: dataset.lastAnalysis ? {
             historyId: dataset.lastAnalysis.historyId.toString(),
             at: dataset.lastAnalysis.at,
-            reliability: dataset.lastAnalysis.reliability ?? null
+            reliability: dataset.lastAnalysis.reliability ?? null,
+            grade: dataset.lastAnalysis.grade ?? null,
+            documentType: dataset.lastAnalysis.documentType ?? null
         } : null
     };
 }
@@ -138,7 +141,8 @@ function toDetail(dataset) {
             checkedAt: validation.checkedAt || null
         },
         schema: dataset.schema || [],
-        preview: dataset.preview || { columns: [], rows: [] }
+        preview: dataset.preview || { columns: [], rows: [] },
+        columnMapping: dataset.columnMapping || {}
     };
 }
 
@@ -406,29 +410,46 @@ async function downloadOriginal(req, res) {
     res.download(filePath, dataset.originalName);
 }
 
-// POST /api/datasets/:id/analyze - run the Phase 1 analysis pipeline on a stored original
+// POST /api/datasets/:id/analyze - Phase 4 analytics + cleaning of a stored original
+// body: { options: { cleaning options } }   (the saved column mapping is used automatically)
 async function analyzeDataset(req, res) {
     const dataset = await findOwnDataset(req);
     if (dataset.status === "invalid") {
         throw new AppError("This file could not be read, so it cannot be analysed. Fix the problem shown in its report and upload it again.", 400, "DATASET_INVALID");
     }
+    const options = validateCleaningOptions(req.body?.options);
     const filePath = originalPath(dataset);
     if (!fs.existsSync(filePath)) throw new AppError("The original file is missing from storage.", 404, "ORIGINAL_MISSING");
 
-    const result = await runAnalysis(req, { path: filePath, originalname: dataset.originalName, mimetype: dataset.mimeType }, { datasetId: dataset._id });
-    const reliability = Number(result.quality?.after?.overall_score ?? result.quality?.before?.overall_score);
+    const record = await runAnalysis(req, { path: filePath, originalname: dataset.originalName },
+        { datasetId: dataset._id, options, mapping: dataset.columnMapping || {} });
+    const after = record.quality.after;
     await collection("datasets").updateOne({ _id: dataset._id }, {
         $set: {
             lastAnalysis: {
-                historyId: new ObjectId(result.history.id),
-                at: new Date(),
-                by: req.user._id,
-                reliability: Number.isFinite(reliability) ? reliability : null
+                historyId: record._id, at: record.createdAt, by: req.user._id,
+                reliability: after.overall_score, grade: after.grade,
+                documentType: record.mapping.document_type.label
             }
         }
     });
-    await logActivity(req, "dataset.analyzed", { type: "dataset", id: dataset._id, label: dataset.originalName });
-    res.json(result);
+    await logActivity(req, "dataset.analyzed", { type: "dataset", id: dataset._id, label: dataset.originalName },
+        { score: after.overall_score, grade: after.grade, changes: record.cleaning.changes_total });
+    res.json({ history: toClient(record, req.user.name) });
+}
+
+// PUT /api/datasets/:id/mapping - save which business field each column means (Phase 4)
+// body: { mapping: { "Inv No.": "invoice_number", "Notes": null } }  - only the columns a user chose
+async function saveMapping(req, res) {
+    const dataset = await findOwnDataset(req);
+    const columns = (dataset.schema || []).map(column => column.name);
+    const mapping = validateMapping(req.body?.mapping, columns);
+    await collection("datasets").updateOne({ _id: dataset._id }, {
+        $set: { columnMapping: mapping, mappingUpdatedAt: new Date(), mappingUpdatedBy: req.user._id }
+    });
+    await logActivity(req, "dataset.mapping", { type: "dataset", id: dataset._id, label: dataset.originalName },
+        { columns: Object.keys(mapping).length });
+    res.json({ mapping });
 }
 
 // DELETE /api/datasets/:id - admin only; removes the stored original too
@@ -442,6 +463,6 @@ async function deleteDataset(req, res) {
 
 module.exports = {
     getLimits, createBatch, uploadFile, completeBatch,
-    listDatasets, getDataset, downloadOriginal, analyzeDataset, deleteDataset,
+    listDatasets, getDataset, downloadOriginal, analyzeDataset, saveMapping, deleteDataset,
     cleanRelativePath  // exported for tests
 };

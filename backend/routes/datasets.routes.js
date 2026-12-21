@@ -18,6 +18,7 @@ router.get("/", requirePermission("datasets:read"), asyncHandler(controller.list
 router.get("/:id", requirePermission("datasets:read"), asyncHandler(controller.getDataset));
 router.get("/:id/download", requirePermission("datasets:read"), asyncHandler(controller.downloadOriginal));
 router.post("/:id/analyze", requirePermission("analysis:run"), asyncHandler(controller.analyzeDataset));
+router.put("/:id/mapping", requirePermission("analysis:run"), asyncHandler(controller.saveMapping));
 router.delete("/:id", requirePermission("datasets:delete"), asyncHandler(controller.deleteDataset));
 
 module.exports = router;

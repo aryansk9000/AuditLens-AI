@@ -51,7 +51,10 @@ AuditLens AI/
 │   └── scripts/          setup / migration scripts
 ├── frontend/             HTML, CSS, vanilla JS (green redesign in Phase 9)
 ├── mlservices/           Python: analytics, ML, deep learning
-│   ├── app/              existing pipeline (profiling, detection, cleaning)
+│   ├── app/analytics/    Phase 4: schema, mapping, profiling, statistics, quality, cleaning, Excel report
+│   ├── app/anomaly/      rule, statistical and Isolation Forest detectors
+│   ├── app/ingestion/    Phase 3: file reader + validator
+│   ├── analyze_dataset.py   Phase 4 entry point (JSON in -> JSON out)
 │   ├── notebooks/        Jupyter: EDA, training, evaluation (Phases 6-8)
 │   ├── models/           saved .joblib / .keras models
 │   ├── reports/          measured metrics + plots
@@ -63,25 +66,26 @@ AuditLens AI/
 ## Quick start (Windows PowerShell)
 
 Requirements: Node.js 20+, Python 3.12, MongoDB 7+ running locally.
-Beginner guides: `SETUP.md` (Phase 1 setup), `PHASE2.md` (roles, companies, vendors) and `PHASE3.md` (file and folder upload).
+Beginner guides: `SETUP.md` (Phase 1 setup), `PHASE2.md` (roles, companies, vendors), `PHASE3.md` (file and folder upload)
+and `PHASE4.md` (data analytics and cleaning).
 
 ```powershell
-# Terminal 1 - Python environment + (temporary) FastAPI service
+# One time - Python environment (Node starts Python itself; no Python server to run)
 cd mlservices
 py -3.12 -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python check_environment.py --pretty
-python -m uvicorn app.main:app --reload --port 8000
+python -m pytest test_analytics.py test_inspector.py
 
-# Terminal 2 - backend
+# Backend (the only terminal you need)
 cd backend
 npm install
 npm run migrate     # one time: copies your old "anomai" database
 npm run backup      # optional: copies your database before an upgrade
 npm run setup
 npm start
-npm test            # API tests for Phases 2-3 (use their own *_test databases)
+npm test            # API tests for Phases 2-4 (use their own *_test databases)
 ```
 
 Open http://localhost:8080/auditlens
@@ -93,7 +97,7 @@ Health checks: `/api/health` and `/api/health/python`.
 - [x] 1. Project setup and architecture
 - [x] 2. Authentication (roles) and company/vendor management
 - [x] 3. File and folder upload
-- [ ] 4. Data analytics and cleaning
+- [x] 4. Data analytics and cleaning
 - [ ] 5. Cross-file business auditing
 - [ ] 6. Machine learning model training
 - [ ] 7. TensorFlow Autoencoder
@@ -102,20 +106,20 @@ Health checks: `/api/health` and `/api/health/python`.
 - [ ] 10. Power BI integration
 - [ ] 11. Testing, documentation and deployment
 
-## Roles (Phases 2-3)
+## Roles (Phases 2-4)
 
 | Role | Can do |
 |---|---|
 | Company administrator | everything, plus team, company profile, activity log and deleting datasets |
-| Data analyst | upload and analyse datasets, history, business audits, view vendors |
-| Finance manager | upload and download datasets, history, business audits, record verified savings, add/edit vendors |
+| Data analyst | upload and analyse datasets, correct column mappings, history, business audits, view vendors |
+| Finance manager | upload and download datasets, read analysis reports and download cleaned files, business audits, record verified savings, add/edit vendors |
 | Vendor | only their own supplier profile (contact details) |
 
 Every company is a separate workspace: every query is filtered by `companyId`,
 so one company can never read another company's vendors, users, history or files.
 The full permission matrix is in `backend/config/roles.js` and on the Team page.
 
-## REST API (Phases 2-3)
+## REST API (Phases 2-4)
 
 | Method and path | Permission |
 |---|---|
@@ -128,15 +132,17 @@ The full permission matrix is in `backend/config/roles.js` and on the Team page.
 | `POST /api/vendors`, `PUT /api/vendors/:id` | vendors:write |
 | `DELETE /api/vendors/:id` | vendors:delete (admin) |
 | `GET/PUT /api/vendors/me` | vendor portal |
-| `GET /api/history`, `GET /api/history/:id`, `GET /api/download/:filename` | history:read |
-| `POST /api/upload` | analysis:run (quick analysis of one file, not kept) |
+| `GET /api/history`, `GET /api/history/:id`, `GET /api/download/:filename` (cleaned file) | history:read |
+| `GET /api/history/:id/report` (Excel quality report) | history:read |
+| `GET /api/analytics/config` (business fields + cleaning options) | datasets:read |
 | `POST /api/business-audit`, `GET /api/business-audit/latest` | audit:run |
 | `PUT /api/business-audit/:id/review` | audit:review |
 | `GET /api/datasets/limits` | datasets:read |
 | `POST /api/datasets/batches`, `POST /api/datasets/batches/:id/complete` | datasets:upload |
 | `POST /api/datasets/upload` (one file per request: `batchId`, `relativePath`, `file`) | datasets:upload |
 | `GET /api/datasets`, `GET /api/datasets/:id`, `GET /api/datasets/:id/download` | datasets:read |
-| `POST /api/datasets/:id/analyze` | analysis:run |
+| `POST /api/datasets/:id/analyze` body `{ options }` (cleaning options, validated) | analysis:run |
+| `PUT /api/datasets/:id/mapping` body `{ mapping: { column: field \| null } }` | analysis:run |
 | `DELETE /api/datasets/:id` | datasets:delete (admin) |
 
 ## Upload pipeline (Phase 3)
@@ -153,15 +159,31 @@ Browser checks (format, size, empty, duplicates)
 
 Originals live in `backend/storage/originals/<companyId>/` and are never modified.
 
-## Transitional state after Phase 3
+## Analytics and cleaning pipeline (Phase 4)
 
-Validation now runs through `child_process` (`python.service.js` + `mlservices/inspect_files.py`),
-and the analysis pipeline reads files with the same reader as the validator.
-The analysis itself still runs in the FastAPI service; Phase 4 moves it to
-`child_process` as well, after which FastAPI and axios are removed.
+```
+POST /api/datasets/:id/analyze { options }
+  -> child_process: python analyze_dataset.py  (JSON in -> JSON out, 5 min limit)
+       read every cell as text          (keeps "N/A", leading zeros, ₹ signs visible)
+       schema detection                 type per column from its values (>= 80 % must agree)
+       column mapping                   27 business fields + document type; saved user corrections win
+       profiling, missing, duplicates   disguised blanks, blank patterns, exact / near / key duplicates
+       descriptive statistics           pandas + SciPy (skewness, kurtosis, normality, correlation + p-values)
+       quality score (before)           5 weighted dimensions -> 0-100, grade A-E, row health, issues
+       cleaning (options)               every change logged; money, quantities, tax and IDs never imputed
+       quality score (after)            same rules on the cleaned copy
+       write cleaned copy + Excel report (openpyxl, Matplotlib/Seaborn charts)
+  -> analysishistories record (analyticsVersion 4) + dataset.lastAnalysis + activity log
+```
+
+Shared settings (business fields, synonyms, document types, cleaning defaults and allowed values) live in
+`mlservices/app/analytics/config.json` and are read by Python **and** Node (`backend/config/analytics.js`).
+The FastAPI service, `axios` and `form-data` were removed in Phase 4: Node runs Python only through `child_process`.
 
 ## Data preservation
 
 - The original project folder `D:\projects\AnomAi` is untouched.
 - The original `anomai` MongoDB database is untouched; `npm run migrate` copies it to `auditlens_ai`.
-- Old cleaned files (`anomai_*.csv`) remain downloadable.
+- Old cleaned files (`anomai_*.csv`) remain downloadable, and older history records keep their original dashboard.
+- Uploaded originals are read-only; analyses write **new** files to `storage/cleaned` and `storage/reports`.
+- Synthetic data is labelled: `mlservices/datasets/synthetic/` (see its README).

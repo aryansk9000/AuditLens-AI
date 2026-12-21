@@ -582,7 +582,7 @@
                 <td>${AL.escape(dataset.uploadedByName || "—")}<br><small class="muted" title="${AL.escape(AL.date(dataset.createdAt))}">${AL.escape(AL.timeAgo(dataset.createdAt))}</small></td>
                 <td class="row-actions">
                     <button class="icon-btn" type="button" data-act="download" title="Download the original" aria-label="Download">${AL.icon("download", 15)}</button>
-                    ${canAnalyze && dataset.status !== "invalid" ? `<button class="icon-btn" type="button" data-act="analyze" title="Run the analysis pipeline" aria-label="Analyze">${AL.icon("analyze", 15)}</button>` : ""}
+                    ${canAnalyze && dataset.status !== "invalid" ? `<button class="icon-btn" type="button" data-act="analyze" title="Analyze and clean this dataset" aria-label="Analyze">${AL.icon("analyze", 15)}</button>` : ""}
                     ${canDelete ? `<button class="icon-btn danger" type="button" data-act="delete" title="Delete" aria-label="Delete">${AL.icon("trash", 15)}</button>` : ""}
                 </td>
             </tr>`).join("");
@@ -669,17 +669,9 @@
         }
     }
 
-    async function analyze(dataset, button) {
-        if (button) AL.setBusy(button, true);
-        AL.toast(`Analysing “${dataset.originalName}”. This can take a little while…`, "info", 3000);
-        try {
-            const result = await AL.api(`/api/datasets/${dataset.id}/analyze`, { method: "POST" });
-            AL.toast("Analysis complete. Opening the results…", "success");
-            setTimeout(() => { location.href = `${AL.historyPath()}?open=${encodeURIComponent(result.history.id)}`; }, 700);
-        } catch (error) {
-            if (!AL.handleAuthError(error)) AL.toast(error.message, "error", 8000);
-            if (button) AL.setBusy(button, false);
-        }
+    // Phase 4: analysis has options, so open the Analyze page with this dataset selected.
+    function analyze(dataset) {
+        location.href = `/auditlens?dataset=${encodeURIComponent(dataset.id)}`;
     }
 
     async function remove(dataset, closeDrawer) {

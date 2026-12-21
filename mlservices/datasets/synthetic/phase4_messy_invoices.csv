@@ -1,0 +1,43 @@
+Inv No.,Inv Date,Supplier,PO Ref,Item,Qty,Rate,GST,Total Amt,Status
+INV-1001,09/01/2026,Acme Traders,PO-501,Steel bolts M8,99,12.50,222.75,1460.25,Pending
+INV-1002,24/03/2026,Zenith Supplies,PO-502,Steel bolts M8,91,12.50,204.75,1342.25,Paid
+INV-1003,2026-01-15,Kaveri Steel,PO-503,Steel bolts M8,8,12.50,18.00,118.00,Pending
+INV-1004,23/03/2026,ACME TRADERS,PO-504,Safety gloves,30,85.00,459.00,3009.00,Approved
+INV-1005,09/01/2026,Zenith Supplies,PO-505,PVC pipe 1in,80,210.00,3024.00,19824.00,Pending
+INV-1006,05/01/2026,Kaveri Steel,PO-506,Copper wire 2mm bundle,40,"₹1,250.00",9000.00,59000.00,Paid
+INV-1007,04/02/2026,Acme Traders,PO-507,Steel bolts M8,53,12.50,119.25,781.75,Paid
+INV-1008,2026-02-03,Orion Metals,PO-508,Steel bolts M8,98,12.50,220.50,1445.50,Paid
+INV-1009,10/03/2026,Kaveri Steel,PO-509,Steel bolts M8,-5,12.50,168.75,1106.25,Paid
+INV-1010,22/01/2026, Acme Traders ,PO-510,Steel bolts M8,10,12.50,22.50,147.50,Paid
+INV-1011,04/02/2026,Acme Traders,PO-511,Hex nuts M8,115,3.20,66.24,434.24,Paid
+INV-1012,N/A,Kaveri Steel,PO-512,Copper wire 2mm,25,145.00,652.50,4277.50,Pending
+INV-1013,21/01/2026,Orion Metals,PO-513,Steel bolts M8,ten,12.50,184.50,1209.50,Pending
+INV-1014,09/03/2026,Zenith Supplies,PO-514,PVC pipe 1in,53,210.00,2003.40,13133.40,Pending
+INV-1015,12/08/2027,Orion Metals,PO-515,Steel bolts M8,34,12.50,76.50,501.50,Paid
+INV-1016,07/03/2026,Kaveri Steel,PO-516,Copper wire 2mm,13,145.00,339.30,2224.30,Paid
+INV-1017,21/02/2026,zenith supplies,PO-517,PVC pipe 1in,55,210.00,2079.00,13629.00,Pending
+INV-1018,24/03/2026,Orion Metals,PO-518,Hex nuts M8,36,3.20,20.74,5135.94,Paid
+INV-1019,12/01/2026,Kaveri Steel,PO-519,Safety gloves,56,85.00,856.80,5616.80,Pending
+INV-1020,02/01/2026,Kaveri Steel,PO-520,Steel bolts M8,101,12.50,,1489.75,Pending
+INV-1021,03/02/2026,N/A,PO-521,PVC pipe 1in,81,210.00,3061.80,20071.80,Approved
+INV-1022,18/01/2026,Kaveri Steel,PO-522,Safety gloves,37,85.00,566.10,3711.10,Paid
+INV-1023,10/02/2026,Orion Metals,PO-523,Copper wire 2mm,19,145.00,495.90,3250.90,Pending
+INV-1024,24/02/2026,Kaveri Steel,PO-524,Steel bolts M8,97,12.50,218.25,1788.44,Pending
+INV-1025,21/03/2026,Acme Traders,PO-525,Copper wire 2mm,112,145.00,2923.20,19163.20,Pending
+INV-1007,04/02/2026,Acme Traders,PO-507,Steel bolts M8,53,12.50,119.25,781.75,Paid
+INV-1026,06/03/2026,Zenith Supplies,PO-526,Copper wire 2mm,102,145.00,2662.20,17452.20,Paid
+INV-1027,04/02/2026,Orion Metals,PO-527,PVC pipe 1in,7,210.00,,1734.60,Paid
+INV-1028,19/01/2026,Zenith Supplies,PO-528,Steel bolts M8,35,12.50,78.75,516.25,-
+INV-1029,18/01/2026,Kaveri Steel,PO-529,Steel bolts M8,102,12.50,229.50,1504.50,Pending
+INV-1030,09/03/2026,Kaveri Steel,PO-530,Safety gloves,26,85.00,397.80,156468.00,Approved
+INV-1031,24/03/2026,Zenith Supplies,PO-531,Safety gloves,101,85.00,1545.30,10130.30,Pending
+INV-1032,21/02/2026,Orion Metals,PO-532,PVC pipe 1in,90,210.00,null,22302.00,Approved
+INV-1033,08/01/2026,Kaveri Steel,PO-533,Steel bolts M8,36,12.50,81.00,531.00,Paid
+INV-1034,08/03/2026,Acme Traders,PO-534,Safety gloves,75,85.00,1147.50,7522.50,
+INV-1035,21/01/2026,Acme Traders,PO-535,Steel bolts M8,95,12.50,213.75,1401.25,Pending
+INV-1036,11/01/2026,Acme Traders,PO-536,Steel bolts M8,115,12.50,258.75,1696.25,Pending
+INV-1037,18/01/2026,Orion Metals,PO-537,PVC pipe 1in,32,210.00,1209.60,7929.60,Approved
+INV-1038,14/01/2026,Zenith Supplies,PO-538,PVC pipe 1in,108,210.00,4082.40,26762.40,Paid
+INV-1039,14/02/2026,Acme Traders,PO-539,PVC pipe 1in,50,210.00,1890.00,12390.00,Approved
+INV-1040,13/03/2026,Acme Traders,PO-540,Steel bolts M8,12,12.50,27.00,177.00,Paid
+INV-1011,04/02/2026,Acme Traders,PO-511,Hex nuts M8,115,3.20,66.24,1334.24,Pending

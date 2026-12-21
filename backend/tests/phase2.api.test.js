@@ -178,7 +178,7 @@ test("each role only gets its own permissions", async () => {
     assert.equal((await call("DELETE", `/api/vendors/${vendor.id}`, { token: finance.token })).status, 403);
     assert.equal((await call("PUT", "/api/business-audit/bad-id/review", { token: finance.token, body: { amount: 1, evidence: "x" } })).status, 400);
     assert.equal((await call("PUT", "/api/business-audit/bad-id/review", { token: analyst.token, body: { amount: 1, evidence: "x" } })).status, 403);
-    assert.equal((await call("POST", "/api/upload", { token: finance.token })).status, 403, "finance cannot upload datasets");
+    assert.equal((await call("POST", "/api/datasets/000000000000000000000000/analyze", { token: finance.token })).status, 403, "finance cannot run analyses");
 
     // vendor: only their own profile, and only contact fields
     assert.equal((await call("GET", "/api/vendors", { token: vendorUser.token })).status, 403);
