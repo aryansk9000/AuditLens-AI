@@ -305,3 +305,77 @@ Python validates again (`ValueError` → `{ok:false}`).
 quality arithmetic, grade cap, cleaning log, and the full pipeline on the synthetic messy file (original hash unchanged, report sheets).
 `npm test` adds 7 API tests: full analysis and downloads, option validation, mapping validation and re-run, company isolation
 and roles, error clean-up, and health. The demo data is a **clearly labelled synthetic** file with planted problems.
+
+## Phase 5: Cross-file business auditing
+
+### The flow
+`POST /api/business-audit {files: [{datasetId, role}], options, asOf}` → Node checks the files belong to the company, are readable
+and the options are in range → loads the company's **vendor list** from MongoDB → `child_process` runs `audit_files.py`
+(JSON in, JSON out) → every file goes through the **Phase 4 schema detection and column mapping** (saved corrections win) and is
+copied into one standard table → duplicate invoices → **three-way match** → payments → vendor list → inventory and sales →
+**Benford's law** → vendor summary → Excel audit report → one `businessAudits` record (`auditVersion: 5`).
+
+### Likely questions
+
+**Q: What is a three-way match?**
+The standard accounts-payable control: the **purchase order** (what we agreed to buy, at what price), the **goods receipt / GRN**
+(what actually arrived) and the **invoice** (what the vendor bills) must agree. An invoice is only "clean" when the quantity billed
+is not more than received, the price is not above the PO price (beyond the tolerance) and the vendor is the PO's vendor.
+We match on **PO number + item** (item code if every file has one, else item name); if a file has no item column we fall back to
+whole POs and say so.
+
+**Q: How do you compare files whose columns are named differently?**
+Phase 4's column mapping turns `PO Ref`, `Order No.` and `purchase_order` into the same field (`po_number`). Keys are then
+normalised: `po-0501` = `PO 501` (case, separators, leading zeros), `Acme Traders Pvt. Ltd.` = `ACME TRADERS` (legal suffixes
+removed). If a mapping is wrong, the user fixes it once on the Analyze page and every later audit uses it.
+
+**Q: What is "exposure" and how do you avoid counting it twice?**
+Money that **may** have been over-billed or wrongly paid: excess units × invoice price, price difference × accepted units,
+duplicate invoice copies, overpayments, double payments and payments without an invoice. For a line that is both over-priced
+and over-billed, the price difference is applied only to the **accepted** units, so the two parts add up exactly to
+`billed − accepted units × PO price` (a unit test checks this). Duplicate invoice copies are removed before matching, so a copy
+is not also counted as over-billing. Exposure is a **lead, not a loss**: it becomes **verified savings** only when a finance
+manager records evidence (credit note), never more than the exposure and once per audit.
+
+**Q: Which checks run, and what if a file is missing?**
+26 checks in 6 areas (three-way match, duplicate invoices, payments, vendor list, dates and delivery, inventory and sales), each
+with a fixed severity. The **coverage** table lists every check as *ran* or *skipped* with the reason ("needs goods receipts and
+invoices"), so nobody mistakes "not checked" for "no problem".
+
+**Q: How do you find duplicate invoices?**
+Three levels: **exact** (same vendor, invoice number, item, quantity and amount, also across files: exposure = the copies),
+**reused number** (same vendor and number but different dates, or one item billed twice differently), and **possible duplicate**
+(different numbers, same vendor, same date and same total: a classic double entry).
+
+**Q: How is a payment matched to an invoice? How is "late" decided?**
+By invoice number (and vendor when the payment file has one). Due date = the invoice's own due date, else invoice date + the
+vendor's payment terms from the Vendors page, else the default terms option (30 days). Checks: payment without invoice,
+overpayment, invoice paid more than once, paid to a different vendor, paid before the invoice date, paid late (after due date +
+grace days), and unpaid and overdue on the "as of" date.
+
+**Q: Why compare with the vendor list?**
+Paying a vendor that is not approved, or one that is **blocked**, is a control failure. Unknown names are compared with the
+list using `difflib` (≥ 0.8 similarity): "Acme Tradres" is pointed out as looking like "Acme Traders", because look-alike vendors
+are a known fraud pattern.
+
+**Q: What is Benford's law and how do you use it?**
+In many natural financial datasets the first digit d appears with probability log₁₀(1 + 1/d): 1 leads 30.1 % of the time,
+9 only 4.6 %. We compare invoice amounts with it using the **mean absolute deviation** with Nigrini's first-digit limits
+(≤ 0.006 close, ≤ 0.012 acceptable, ≤ 0.015 marginal, above = nonconformity) and a **chi-square** test (SciPy). It needs at least
+50 amounts (we say "too few" below that, as in the 26-invoice demo) and is only a screening signal, never proof.
+
+**Q: What is the vendor "flag score"? Is it the Phase 6 risk model?**
+No. It is a transparent count for this audit only: 10 per high, 4 per medium, 1 per low finding, capped at 100. Phase 6 trains a
+machine-learning model for vendor risk; the delivery statistics (on-time %) and findings from Phase 5 are inputs it can use.
+
+**Q: How do reviewers work with findings?**
+Each finding has an ID (`F0001`, most serious first), the file and **original row numbers**, and a status: open, confirmed,
+dismissed (a note is required) or resolved. Only admins and finance managers (`audit:review`) can change it; every change is in
+the activity log. Analysts can run audits and read reports.
+
+**Q: How is Phase 5 tested?**
+`pytest test_audit.py` (17): key normalisation, every planted problem in the synthetic demo found with exact exposure, match
+counts, row numbers, report sheets and unchanged originals (SHA-256), tolerances, no vendor list, invoices + payments only,
+exposure counted once, whole-PO fallback, duplicates across files, saved mapping used, clear errors, and Benford against generated
+data. `npm test` adds 6 API tests: config, the full demo audit through the API, options and mapping changing the result,
+validation, finding review and verified savings, company isolation and roles.

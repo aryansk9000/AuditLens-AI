@@ -52,9 +52,11 @@ AuditLens AI/
 ├── frontend/             HTML, CSS, vanilla JS (green redesign in Phase 9)
 ├── mlservices/           Python: analytics, ML, deep learning
 │   ├── app/analytics/    Phase 4: schema, mapping, profiling, statistics, quality, cleaning, Excel report
+│   ├── app/audit/        Phase 5: three-way match, duplicates, payments, vendor list, stock, Benford, audit report
 │   ├── app/anomaly/      rule, statistical and Isolation Forest detectors
 │   ├── app/ingestion/    Phase 3: file reader + validator
 │   ├── analyze_dataset.py   Phase 4 entry point (JSON in -> JSON out)
+│   ├── audit_files.py       Phase 5 entry point (JSON in -> JSON out)
 │   ├── notebooks/        Jupyter: EDA, training, evaluation (Phases 6-8)
 │   ├── models/           saved .joblib / .keras models
 │   ├── reports/          measured metrics + plots
@@ -66,8 +68,8 @@ AuditLens AI/
 ## Quick start (Windows PowerShell)
 
 Requirements: Node.js 20+, Python 3.12, MongoDB 7+ running locally.
-Beginner guides: `SETUP.md` (Phase 1 setup), `PHASE2.md` (roles, companies, vendors), `PHASE3.md` (file and folder upload)
-and `PHASE4.md` (data analytics and cleaning).
+Beginner guides: `SETUP.md` (Phase 1 setup), `PHASE2.md` (roles, companies, vendors), `PHASE3.md` (file and folder upload),
+`PHASE4.md` (data analytics and cleaning) and `PHASE5.md` (cross-file business auditing).
 
 ```powershell
 # One time - Python environment (Node starts Python itself; no Python server to run)
@@ -76,7 +78,7 @@ py -3.12 -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python check_environment.py --pretty
-python -m pytest test_analytics.py test_inspector.py
+python -m pytest test_audit.py test_analytics.py test_inspector.py
 
 # Backend (the only terminal you need)
 cd backend
@@ -85,7 +87,7 @@ npm run migrate     # one time: copies your old "anomai" database
 npm run backup      # optional: copies your database before an upgrade
 npm run setup
 npm start
-npm test            # API tests for Phases 2-4 (use their own *_test databases)
+npm test            # API tests for Phases 2-5 (use their own *_test databases)
 ```
 
 Open http://localhost:8080/auditlens
@@ -98,7 +100,7 @@ Health checks: `/api/health` and `/api/health/python`.
 - [x] 2. Authentication (roles) and company/vendor management
 - [x] 3. File and folder upload
 - [x] 4. Data analytics and cleaning
-- [ ] 5. Cross-file business auditing
+- [x] 5. Cross-file business auditing
 - [ ] 6. Machine learning model training
 - [ ] 7. TensorFlow Autoencoder
 - [ ] 8. Hybrid detection and model comparison
@@ -106,20 +108,20 @@ Health checks: `/api/health` and `/api/health/python`.
 - [ ] 10. Power BI integration
 - [ ] 11. Testing, documentation and deployment
 
-## Roles (Phases 2-4)
+## Roles (Phases 2-5)
 
 | Role | Can do |
 |---|---|
 | Company administrator | everything, plus team, company profile, activity log and deleting datasets |
-| Data analyst | upload and analyse datasets, correct column mappings, history, business audits, view vendors |
-| Finance manager | upload and download datasets, read analysis reports and download cleaned files, business audits, record verified savings, add/edit vendors |
+| Data analyst | upload and analyse datasets, correct column mappings, history, run business audits and read their reports, view vendors |
+| Finance manager | upload and download datasets, read analysis reports and download cleaned files, run business audits, review audit findings, record verified savings, add/edit vendors |
 | Vendor | only their own supplier profile (contact details) |
 
 Every company is a separate workspace: every query is filtered by `companyId`,
 so one company can never read another company's vendors, users, history or files.
 The full permission matrix is in `backend/config/roles.js` and on the Team page.
 
-## REST API (Phases 2-4)
+## REST API (Phases 2-5)
 
 | Method and path | Permission |
 |---|---|
@@ -135,8 +137,12 @@ The full permission matrix is in `backend/config/roles.js` and on the Team page.
 | `GET /api/history`, `GET /api/history/:id`, `GET /api/download/:filename` (cleaned file) | history:read |
 | `GET /api/history/:id/report` (Excel quality report) | history:read |
 | `GET /api/analytics/config` (business fields + cleaning options) | datasets:read |
-| `POST /api/business-audit`, `GET /api/business-audit/latest` | audit:run |
-| `PUT /api/business-audit/:id/review` | audit:review |
+| `GET /api/business-audit/config` (file types, checks, tolerances) | audit:run |
+| `POST /api/business-audit` body `{ files: [{ datasetId, role }], options, asOf }` | audit:run |
+| `GET /api/business-audit`, `GET /api/business-audit/latest`, `GET /api/business-audit/:id` | audit:run |
+| `GET /api/business-audit/:id/report` (Excel audit report) | audit:run |
+| `PUT /api/business-audit/:id/findings/:findingId` body `{ status, note }` | audit:review |
+| `PUT /api/business-audit/:id/review` (verified savings, once per audit) | audit:review |
 | `GET /api/datasets/limits` | datasets:read |
 | `POST /api/datasets/batches`, `POST /api/datasets/batches/:id/complete` | datasets:upload |
 | `POST /api/datasets/upload` (one file per request: `batchId`, `relativePath`, `file`) | datasets:upload |
@@ -180,10 +186,33 @@ Shared settings (business fields, synonyms, document types, cleaning defaults an
 `mlservices/app/analytics/config.json` and are read by Python **and** Node (`backend/config/analytics.js`).
 The FastAPI service, `axios` and `form-data` were removed in Phase 4: Node runs Python only through `child_process`.
 
+## Cross-file business audit (Phase 5)
+
+```
+POST /api/business-audit { files: [{ datasetId, role }], options, asOf }
+  -> Node: files must be the company's own readable datasets; options in range; loads the vendor list
+  -> child_process: python audit_files.py  (JSON in -> JSON out, 5 min limit)
+       each file: Phase 4 schema + column mapping (saved corrections win) -> one standard table
+       role per file: chosen by the user or detected (POs, GRNs, invoices, payments, inventory, sales)
+       duplicate invoices       exact copies (also across files), reused numbers, same vendor/date/total
+       three-way match          PO <-> GRN <-> invoice on PO + item: price, quantity, vendor, dates, late delivery
+       payments                 no invoice, overpaid, paid twice, other vendor, before invoice, late, overdue
+       vendor list              not in list (with look-alike names), blocked / on hold
+       inventory and sales      negative stock, items missing from inventory, sold below cost
+       Benford's law            first digits of invoice amounts (MAD + chi-square)
+       Excel audit report       8 sheets incl. findings with file + row numbers
+  -> businessAudits record (auditVersion 5) + activity log
+PUT /api/business-audit/:id/findings/:id   confirmed / dismissed / resolved (audit:review)
+PUT /api/business-audit/:id/review         verified savings with evidence, <= exposure, once
+```
+
+Audit settings (file types, the 26 checks, tolerances) live in `mlservices/app/audit/config.json`, read by Python and
+Node (`backend/config/audit.js`). Excel audit reports are stored in `backend/storage/audits/`.
+
 ## Data preservation
 
 - The original project folder `D:\projects\AnomAi` is untouched.
 - The original `anomai` MongoDB database is untouched; `npm run migrate` copies it to `auditlens_ai`.
 - Old cleaned files (`anomai_*.csv`) remain downloadable, and older history records keep their original dashboard.
-- Uploaded originals are read-only; analyses write **new** files to `storage/cleaned` and `storage/reports`.
+- Uploaded originals are read-only; analyses write **new** files to `storage/cleaned` and `storage/reports`, audits to `storage/audits`.
 - Synthetic data is labelled: `mlservices/datasets/synthetic/` (see its README).

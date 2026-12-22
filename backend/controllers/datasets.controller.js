@@ -464,5 +464,6 @@ async function deleteDataset(req, res) {
 module.exports = {
     getLimits, createBatch, uploadFile, completeBatch,
     listDatasets, getDataset, downloadOriginal, analyzeDataset, saveMapping, deleteDataset,
+    originalPath,      // used by the Phase 5 business audit
     cleanRelativePath  // exported for tests
 };

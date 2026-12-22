@@ -24,12 +24,13 @@
                 <div class="hero">
                     <div>
                         <span class="eyebrow">Cross-file verification</span>
-                        <h2>Match orders, invoices and stock in one pass.</h2>
-                        <p>Upload one company's purchase orders and invoices for one reporting period. AuditLens AI
-                            checks prices, quantities and duplicates, reconciles stock, and scores vendor late-delivery risk.</p>
+                        <h2>Match orders, receipts, invoices and payments.</h2>
+                        <p>Pick files from your dataset library. AuditLens AI checks every invoice against its purchase order and
+                            goods receipt, every payment against its invoice, every vendor against your vendor list, and points to
+                            the exact rows that need a closer look.</p>
                     </div>
                     <div class="flow" aria-label="Audit steps">
-                        <div class="flow-step"><span data-icon="file"></span>Load</div>
+                        <div class="flow-step"><span data-icon="file"></span>Pick</div>
                         <div class="flow-line"></div>
                         <div class="flow-step"><span data-icon="columns"></span>Match</div>
                         <div class="flow-line"></div>
@@ -43,92 +44,42 @@
                     <section class="card reveal">
                         <div class="section-head">
                             <div>
-                                <h3>1 · Add your CSV files</h3>
-                                <p>One company and one reporting period per batch. UTF-8 CSV, matching IDs, one currency, up to 1.5 MB in total.</p>
+                                <h3>1 · Choose files from your library</h3>
+                                <p>Tick at least an invoice file plus purchase orders, goods receipts or payments. Inventory and sales files add stock checks.
+                                    The type is detected from the columns; change it if it is wrong.</p>
                             </div>
+                            <a class="btn btn-secondary btn-sm" href="/datasets"><span data-icon="upload"></span> Upload files</a>
                         </div>
-                        <div class="dropzone" id="auditDrop" tabindex="0" role="button" aria-label="Add CSV files">
-                            <span class="drop-icon" data-icon="upload"></span>
-                            <strong>Drop CSV files or a folder here</strong>
-                            <small>or use the buttons below</small>
-                            <span class="upload-actions" style="margin-top:6px">
-                                <button class="btn btn-secondary btn-sm" type="button" id="pickFiles"><span data-icon="file"></span> Choose files</button>
-                                <button class="btn btn-secondary btn-sm" type="button" id="pickFolder"><span data-icon="folder"></span> Choose folder</button>
-                            </span>
-                            <input id="files" type="file" multiple accept=".csv" hidden>
-                            <input id="folder" type="file" webkitdirectory multiple hidden>
+                        <div class="toolbar">
+                            <div class="search"><span data-icon="search"></span><input class="input" id="pickSearch" type="search" placeholder="Search file names"></div>
+                            <span class="count" id="pickCount"></span>
                         </div>
-                        <div class="slots" id="slots"></div>
+                        <div class="pick-list audit-picks" id="pickList"><div class="empty">Loading your dataset library…</div></div>
+                    </section>
+
+                    <section class="card reveal">
+                        <div class="section-head"><div><h3>2 · Tolerances</h3><p>Hover a setting to read what it does. Your choices are remembered.</p></div></div>
+                        <div class="audit-options" id="options"></div>
+                        <label class="field" title="Invoices still unpaid after their due date on this day are called overdue. Empty = today.">
+                            <span>Check overdue invoices as of</span>
+                            <input class="input" type="date" id="asOf">
+                        </label>
                         <div class="upload-actions">
                             <button class="btn btn-primary" id="run" type="button" disabled>
-                                <span class="spinner"></span><span class="btn-label-idle">Verify &amp; analyze</span><span class="btn-label-busy">Verifying…</span>
+                                <span class="spinner"></span><span class="btn-label-idle">Run audit</span><span class="btn-label-busy">Auditing…</span>
                             </button>
-                            <button class="btn btn-secondary" id="latest" type="button">
-                                <span class="spinner" style="border-color:rgba(22,131,78,.3);border-top-color:#16834e"></span><span class="btn-label-idle">Load latest audit</span><span class="btn-label-busy">Loading…</span>
-                            </button>
-                            <button class="btn btn-ghost hidden" id="clearFiles" type="button">Clear files</button>
+                            <button class="btn btn-ghost" id="resetOptions" type="button">Reset to defaults</button>
                         </div>
                         <p role="status" id="status" class="status-line"></p>
                     </section>
-
-                    <section class="card reveal">
-                        <div class="section-head"><div><h3>File templates</h3><p>Column names must match exactly. Download a template to start.</p></div></div>
-                        <div id="templates"></div>
-                        <p class="muted" style="font-size:12.5px;margin-top:10px">In history.csv use 1 for a late delivery and 0 for on time, one row per past delivery, oldest first.</p>
-                    </section>
                 </div>
 
-                <section id="report" class="hidden">
-                    <div class="result-head reveal">
-                        <div><span class="eyebrow">Audit result</span><h2 id="summary"></h2><p id="reportMeta"></p></div>
-                    </div>
-                    <div class="kpi-grid kpi-5" id="auditKpis"></div>
-                    <div class="notice reveal"><span data-icon="info"></span>
-                        <span><strong>Potential vs confirmed.</strong> "Potential excess billing" is a discrepancy to investigate, not a confirmed error.
-                        It only becomes <strong>verified savings</strong> after a reviewer records a credit note or other evidence below.</span></div>
-
-                    <section class="card reveal">
-                        <div class="section-head"><div><h3>2 · Review and confirm savings</h3><p>Record what was actually recovered after investigating the discrepancies.</p></div></div>
-                        <form id="review" class="review-form">
-                            <label class="field" style="margin:0"><span>Confirmed savings</span>
-                                <input class="input" required type="number" min="0" step="0.01" id="amount" placeholder="0.00"></label>
-                            <label class="field" style="margin:0"><span>Credit note or evidence ID</span>
-                                <input class="input" required maxlength="250" id="evidence" placeholder="e.g. CN-2026-0142"></label>
-                            <button class="btn btn-primary" type="submit" id="reviewButton">
-                                <span class="spinner"></span><span class="btn-label-idle">Record final review</span><span class="btn-label-busy">Saving…</span>
-                            </button>
-                        </form>
-                        <div id="reviewDone" class="review-done hidden"></div>
-                    </section>
-
-                    <section class="card reveal">
-                        <div class="section-head"><div><h3>Discrepancies</h3><p>Every invoice or stock line that failed a check, with the reason.</p></div></div>
-                        <div class="toolbar">
-                            <div class="search"><span data-icon="search"></span><input class="input" id="findingSearch" type="search" placeholder="Search vendor, PO, invoice, product or reason"></div>
-                            <div class="chips" id="categoryChips"></div>
-                            <span class="count" id="findingCount"></span>
-                        </div>
-                        <div class="table-wrap"><table><thead><tr><th>Vendor</th><th>Invoice</th><th>PO</th><th>Product</th><th>Type</th><th>Reason</th></tr></thead>
-                            <tbody id="findings"></tbody></table></div>
-                    </section>
-
-                    <div class="split">
-                        <section class="card reveal">
-                            <div class="section-head"><div><h3>Vendor late-delivery risk</h3><p id="score"></p></div></div>
-                            <div class="chart-box" style="height:240px"><canvas id="riskChart" aria-label="Vendor risk chart" role="img"></canvas></div>
-                        </section>
-                        <section class="card reveal">
-                            <div class="section-head"><div><h3>Risk table</h3><p>Probability needs at least five past deliveries.</p></div></div>
-                            <div class="table-wrap"><table style="min-width:420px"><thead><tr><th>Vendor</th><th>Deliveries</th><th>Late</th><th>Risk</th></tr></thead>
-                                <tbody id="risks"></tbody></table></div>
-                        </section>
-                    </div>
-
-                    <section class="card reveal">
-                        <div class="section-head"><div><h3>Power BI exports</h3><p>Download the audit as CSV files to load into Power BI or Excel.</p></div></div>
-                        <div class="export-row" id="exports"></div>
-                    </section>
+                <section class="card reveal" id="historyCard">
+                    <div class="section-head"><div><h3>Past audits</h3><p>Every audit of your company, newest first. Open one to review its findings.</p></div></div>
+                    <div id="history"><div class="empty">Loading…</div></div>
                 </section>
+
+                <section id="report" class="hidden"></section>
             </section>
         </main>
     </div>

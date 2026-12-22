@@ -458,7 +458,8 @@
             "vendor.updated": ["edit", `edited vendor ${label}${changed}`],
             "vendor.deleted": ["trash", `deleted vendor ${label}`],
             "vendor.self_updated": ["truck", `updated their vendor contact details${changed}`],
-            "audit.run": ["audit", `ran a business audit (${label})`],
+            "audit.run": ["audit", `ran a business audit (${label}${details.findings !== undefined ? `, ${details.findings} finding(s)` : ""})`],
+            "audit.finding": ["flag", `marked audit finding ${label} as ${details.status || "reviewed"}`],
             "datasets.uploaded": ["upload", `uploaded ${details.stored ?? 0} file(s) to the dataset library (${label})${details.duplicates ? `, ${details.duplicates} duplicate(s) skipped` : ""}${details.rejected ? `, ${details.rejected} refused` : ""}`],
             "dataset.analyzed": ["analyze", `analysed dataset ${label}`],
             "dataset.deleted": ["trash", `deleted dataset ${label}`],
@@ -516,8 +517,8 @@
             <nav class="side-nav" aria-label="Main">${navHtml(user)}</nav>
             <div class="side-note">
                 <strong>Build progress</strong>
-                Phase 4 of 11 complete: data analytics, quality scoring and cleaning.
-                <div class="side-progress"><i style="width:${Math.round(400 / 11)}%"></i></div>
+                Phase 5 of 11 complete: cross-file business auditing.
+                <div class="side-progress"><i style="width:${Math.round(500 / 11)}%"></i></div>
             </div>
             <div class="side-user">
                 <a class="side-user-link" href="/account" title="My account">

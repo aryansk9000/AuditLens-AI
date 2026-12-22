@@ -1,0 +1,26 @@
+GRN No,GRN Date,PO Number,Supplier,Material,Qty Received,Warehouse
+GRN-3001,2026-01-12,PO-1001,Acme Traders,Steel bolts M8,500,Main warehouse
+GRN-3002,2026-01-13,PO-1002,Zenith Supplies,Packing tape,120,Main warehouse
+GRN-3003,2026-01-22,PO-1003,Kaveri Steel,Copper wire 2.5mm,40,Main warehouse
+GRN-3004,2026-01-15,PO-1004,Acme Traders,Safety gloves,40,Main warehouse
+GRN-3005,2026-01-16,PO-1005,Acme Traders,Steel bolts M8,800,Main warehouse
+GRN-3006,2026-01-19,PO-1006,Nova Packaging,Corrugated boxes,400,Main warehouse
+GRN-3007,2026-01-31,PO-1007,Kaveri Steel,Copper wire 2.5mm,45,Main warehouse
+GRN-3008,2026-01-21,PO-1008,Zenith Supplies,Corrugated boxes,250,Main warehouse
+GRN-3009,2026-01-22,PO-1009,Zenith Supplies,Packing tape,90,Main warehouse
+GRN-3010,2026-01-23,PO-1010,Zenith Supplies,Corrugated boxes,230,Main warehouse
+GRN-3011,2026-02-04,PO-1011,Kaveri Steel,Welding rods,60,Main warehouse
+GRN-3012,2026-01-27,PO-1012,Acme Traders,Steel bolts M8,600,Main warehouse
+GRN-3013,2026-01-28,PO-1013,Nova Packaging,Packing tape,150,Main warehouse
+GRN-3014,2026-01-29,PO-1014,Acme Traders,Safety gloves,25,Main warehouse
+GRN-3015,2026-02-09,PO-1015,Kaveri Steel,Welding rods,45,Main warehouse
+GRN-3016,2026-02-10,PO-1016,Nova Packaging,Corrugated boxes,300,Main warehouse
+GRN-3017,2026-02-11,PO-1017,Zenith Supplies,Packing tape,100,Main warehouse
+GRN-3018,2026-02-12,PO-1018,Acme Traders,Steel bolts M8,400,Main warehouse
+GRN-3019,2026-03-01,PO-1019,Kaveri Steel,Copper wire 2.5mm,30,Main warehouse
+GRN-3020,2026-02-17,PO-1020,Orbit Logistics,Hydraulic oil 20L,6,Main warehouse
+GRN-3021,2026-02-18,PO-1021,Acme Traders,Safety gloves,30,Main warehouse
+GRN-3022,2026-02-19,PO-1022,Zenith Supplies,Corrugated boxes,180,Main warehouse
+GRN-3023,2026-03-02,PO-1023,Kaveri Steel,Welding rods,35,Main warehouse
+GRN-3024,2026-02-24,PO-1024,Nova Packaging,Corrugated boxes,220,Main warehouse
+GRN-3099,2026-02-18,PO-1098,Zenith Supplies,Packing tape,20,Main warehouse

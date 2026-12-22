@@ -1086,6 +1086,15 @@ td.diff-old { color: var(--red); text-decoration: line-through; text-decoration-
 td.diff-new { color: var(--green-800); font-weight: 600; }
 .tab-panel .toolbar { margin-bottom: 10px; }
 
+/* business audit (Phase 5) */
+.audit-picks { max-height: 440px; }
+.audit-picks .pick { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+.audit-picks .role-select { min-width: 170px; min-height: 34px; padding: 5px 10px; font-size: 13px; }
+.audit-options { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.audit-options .field small { display: block; margin-top: 4px; font-size: 12px; line-height: 1.35; }
+#historyCard { margin-top: 20px; }
+#report .notice { margin-bottom: 16px; }
+
 @media (max-width: 1100px) {
     .option-grid, .profile-split { grid-template-columns: 1fr; }
     .profile-detail { position: static; }
@@ -1095,6 +1104,8 @@ td.diff-new { color: var(--green-800); font-weight: 600; }
     .source-seg { min-width: 0; width: 100%; }
     .pick { grid-template-columns: auto minmax(0, 1fr); }
     .pick .file-badge, .pick-side { display: none; }
+    .audit-picks .pick-side { display: grid; grid-column: 1 / -1; justify-items: stretch; }
+    .audit-options { grid-template-columns: 1fr; }
 }
 
 /* 19. Reduced motion ----------------------------------------------------- */
