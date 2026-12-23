@@ -486,7 +486,8 @@ are real problems. The thorough profile searches much wider; its numbers are in 
 **Q: What are the limits?**
 The data is synthetic: real irregularities are rarer, more varied and adapt. Labels come from past audits, which miss problems
 (3 % are mislabelled on purpose), so the engine can only learn what auditors found. It needs retraining as behaviour drifts
-(each run is timestamped and can be rolled back). Phase 7 adds a TensorFlow autoencoder and Phase 8 compares all detectors.
+(each run is timestamped and can be rolled back). Phase 7 adds an autoencoder for problems nobody has labelled; Phase 8 combines
+and compares all detectors.
 
 **Q: How is Phase 6 tested?**
 `pytest test_ml.py` (22): options and search plan, label helpers, features (price ratio, limits, splits, weekend, duplicates, due
@@ -496,3 +497,83 @@ no model names in scores, one row per vendor, changed engine file refused, SHAP 
 "the website can only score". `npm test` adds 8 API tests: not ready → 409, no training routes, engines trained by the IDE command
 appear as ready without model names, scoring with history and CSV, vendor risk matched to the Vendors page, roles, company
 isolation and validation, and a tampered engine refused.
+
+## Phase 7: TensorFlow autoencoder (unusual patterns)
+
+### The flow
+1. **Train in the IDE** (`python train_autoencoder.py` or `notebooks/phase7_autoencoder.ipynb`), never on the website.
+2. Invoice lines -> 19 features, computed **quarter by quarter** -> time split -> autoencoders trained on **normal lines only** ->
+   settings chosen by **forward validation** -> 7 networks averaged -> one test -> trained again on all normal lines -> saved.
+3. **Website**: "Unusual patterns" on the Risk intelligence page. Score 0-100, bands Very unusual / Unusual / Typical, reasons.
+
+### Likely questions
+
+**Q: What is an autoencoder?**
+A neural network whose target is its own input. The *encoder* squeezes the row into a few numbers (the bottleneck), the *decoder*
+rebuilds the row from them. Because the bottleneck is narrow it cannot copy; it must learn how the features normally hang
+together. Trained on normal rows, it rebuilds normal rows well and unusual rows badly.
+
+**Q: Why do you need it when Phase 6 has ROC-AUC 0.98?**
+Phase 6 is *supervised*: it recognises the kinds of problems auditors labelled. A new kind of problem has no labels. The
+autoencoder only knows normal behaviour, so anything different stands out. Example: a wrong tax rate is in none of the training
+examples, yet it stands out with a reason about the tax rate (step E4 of PHASE7.md shows how to try it).
+
+**Q: Is it supervised or unsupervised?**
+Semi-supervised novelty detection. The networks see only normal lines and no labels. Labels are used around them: to leave known
+irregular lines out, to choose settings and the alert level, and to measure. With `--label none` it runs without any labels.
+
+**Q: How is the score computed?**
+(1) Rebuilding error per feature, divided by that feature's usual error on normal lines. (2) **Density**: a Gaussian mixture
+describes where normal lines lie in the bottleneck; an empty area is suspicious. Both are scaled so that a typical line is 0 and
+only 5 % of normal lines exceed 1, then added and averaged over 7 networks. Score = 1 - 0.5^(distance / alert distance), so 0 is
+typical and 50 of 100 is the alert level.
+
+**Q: Why add the density part?**
+An autoencoder can rebuild a rare but simple line (a weekend invoice) well, so its error alone misses it. In development trials the
+error alone reached a PR-AUC around 0.35-0.55 and error + density around 0.5-0.65 on the demo test data.
+
+**Q: Why is the score not a probability?**
+The engine has never learnt what a problem is, only what normal is. "Unusual" is not "wrong": a yearly bulk order is unusual and fine.
+
+**Q: Describe the network and its training.**
+Fully connected, e.g. 19-32-16-8-16-32-19 with tanh activations and a linear output; Huber or MSE loss; Adam. Gaussian noise on the
+inputs (**denoising** autoencoder), L2 and optional dropout stop it from memorising. **Early stopping** watches 15 % of the normal
+lines that are kept out of training, restores the best weights, and the learning rate halves on a plateau.
+
+**Q: Why your own training loop instead of model.fit()?**
+`tf.GradientTape` computes the gradients and `@tf.function` compiles a whole epoch into one graph. For such small networks Keras'
+per-batch overhead is larger than the arithmetic: measured 0.08 s instead of 0.58 s per epoch, about 8 times faster.
+
+**Q: What is forward validation and why not k-fold?**
+Learn from the earlier months, check on the following ones, three times with a growing history. That copies real use. The best 5
+settings are repeated with other random starts, because one lucky start can make a poor setting look good.
+
+**Q: Why are features computed per quarter?**
+"Repeated amounts" and "usual for this vendor" depend on how much data is in the file: 30 months of history differ from a 3-month
+upload. The network would call that difference unusual. Computing both quarter by quarter removes the shift. Two features that only
+measure file size (number of lines of the vendor, rare vendor) are left out.
+
+**Q: How does the website run it without TensorFlow?**
+Starting TensorFlow takes many seconds. A trained dense network is only multiply, add and activation, so the weights are copied into a
+small NumPy engine. After every training both are compared; a difference above 0.001 stops the run. The `.keras` files are kept too.
+
+**Q: How are the reasons found?**
+Each feature is set to its typical value in turn; the drop in distance is its contribution. If no single value is odd, the reason is
+"an unusual combination of otherwise ordinary values".
+
+**Q: What do you compare it with?**
+Isolation Forest, trained on the same normal lines and raising the same number of alerts. The report also lists which kinds of
+problems were caught. The networks were never told that these kinds exist.
+
+**Q: Why is there no autoencoder for vendors?**
+There are only about 1,300 vendor-quarters. That is too few for a neural network to learn normal behaviour reliably.
+
+**Q: What are the limits?**
+More false alarms than the supervised engine; it learns the past, so a changed business looks unusual until it is trained again; if
+normal data contains undetected problems, they look normal to it; and the demo data is synthetic.
+
+**Q: How is Phase 7 tested?**
+`pytest test_autoencoder.py` (15, no training): features per quarter, training plan, preprocessing, NumPy copy = Keras for every
+activation, score scale, reasons, scoring, missing columns, tampered file, and the whole training program with the learning step
+replaced by a stand-in. `test_autoencoder_training.py` (2) really trains a small network. `npm test` adds 5 API tests with a
+hand-made engine.

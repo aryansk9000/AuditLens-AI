@@ -120,7 +120,7 @@ def load_active(task, models_dir=None):
     info = active_info(task, models_dir)
     if not info:
         raise ValueError(f"The {TASKS[task]['label'].lower()} engine has not been trained yet. Train it in the IDE "
-                         "(python train_models.py) - see PHASE6.md.")
+                         f"(see {TASKS[task]['guide']}).")
     active = info["active"]
     if not RUN_ID.match(str(active.get("run"))) or active.get("file") != ENGINE_FILE:
         raise ValueError("active.json is not valid. Train the engine again.")

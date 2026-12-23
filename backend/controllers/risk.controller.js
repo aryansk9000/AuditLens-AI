@@ -1,14 +1,15 @@
 /* ==========================================================================
-   risk.controller.js - Phase 6 risk intelligence (machine learning in the backend).
+   risk.controller.js - risk intelligence (machine learning in the backend, Phases 6 and 7).
 
-   The risk engines are trained in the IDE (mlservices/train_models.py or the training
-   notebook) and saved in mlservices/models/<task>/. The website never trains them.
+   The risk engines are trained in the IDE (training programs or notebooks in
+   mlservices) and saved in mlservices/models/<task>/. The website never trains them.
    Score : a user picks a dataset from the library (Phase 3). Node sends the stored original
            and its saved column mapping (Phase 4) to mlservices/ml_models.py (child_process,
            JSON in -> JSON out). Python loads the active engine (after checking its SHA-256)
            and returns a calibrated risk probability, a risk band and plain-English reasons
            for every row. Results go to the riskScores collection plus a CSV of every row.
    Vendor risk from the latest vendor scoring is also shown on the Vendors page.
+   The "pattern" task (Phase 7) returns a degree of unusualness (0 to 1) instead of a probability.
    No response names a model or an algorithm.
    ========================================================================== */
 const fs = require("fs");
@@ -73,7 +74,7 @@ async function scoreDataset(req, res) {
     const datasetId = risk.validateDatasetId(req.body?.datasetId);
     const engine = risk.engineStatus(task);
     if (!engine.ready) {
-        throw new AppError(engine.problem || `The ${engine.label.toLowerCase()} engine has not been trained yet. An analyst trains it in the IDE (see PHASE6.md).`,
+        throw new AppError(engine.problem || `The ${engine.label.toLowerCase()} engine has not been trained yet. An analyst trains it in the IDE (see ${engine.guide}).`,
             409, "ENGINE_NOT_READY");
     }
     const { dataset, file } = await findOwnDataset(req, datasetId);

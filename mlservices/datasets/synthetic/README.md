@@ -45,7 +45,7 @@ law reports "too few" (it needs 50+).
 
 ---
 
-## Phase 6 · `phase6_ml/` (risk engine training data)
+## Phases 6 and 7 · `phase6_ml/` (risk engine training data)
 
 Made by `make_phase6_ml.py` (seed 2026, so it is the same on every computer). **Synthetic**: no real company, vendor or invoice.
 

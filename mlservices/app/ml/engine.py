@@ -1,5 +1,5 @@
 """
-engine.py - the Phase 6 actions.
+engine.py - the Phase 6 actions (and the entry for Phase 7 scoring, see patterns.py).
 
   train  : run in the IDE by train_models.py or the notebook (never by the website). Builds features,
            splits, tunes, combines, calibrates and tests the models, saves the engine + metadata + report
@@ -201,9 +201,23 @@ def _band(score, threshold):
     return "medium" if score >= threshold / 2 else "low"
 
 
+def transaction_summary(table, scores, bands):
+    """Vendors, amount and dates behind the rows in the high band (invoice-line engines)."""
+    flagged = table.assign(_band=bands, _score=scores)
+    flagged = flagged[flagged["_band"] == "high"]
+    top = flagged.groupby("vendor").agg(lines=("row", "size"), amount=("total", "sum"), max_score=("_score", "max")) \
+        .sort_values(["lines", "amount"], ascending=False).head(10).reset_index()
+    return {"top_vendors": [{"vendor": r.vendor, "lines": int(r.lines), "amount": round(float(r.amount), 2),
+                             "max_score": round(float(r.max_score), 4)} for r in top.itertuples()],
+            "flagged_amount": round(float(flagged["total"].sum()), 2), "span": _span(table["date"])}
+
+
 def score(task, file, out_csv=None, models_dir=None, limit=None):
     started = time.time()
     task_or_error(task)
+    if task == "pattern":
+        from app.ml.patterns import score_patterns
+        return score_patterns(file, out_csv=out_csv, models_dir=models_dir, limit=limit)
     bundle, info = load_active(task, models_dir)
     engine, features, threshold = bundle["engine"], bundle["features"], float(bundle["threshold"])
     frame, meta = load_lines(file, task, None)
@@ -240,14 +254,7 @@ def score(task, file, out_csv=None, models_dir=None, limit=None):
                "expected_irregular": round(float(np.sum(scores)), 1),
                "histogram": np.histogram(np.clip(scores, 0, 1), bins=10, range=(0, 1))[0].tolist(), "listed": len(rows)}
     if task == "transaction":
-        flagged = table.assign(_band=bands, _score=scores)
-        flagged = flagged[flagged["_band"] == "high"]
-        top = flagged.groupby("vendor").agg(lines=("row", "size"), amount=("total", "sum"), max_score=("_score", "max")) \
-            .sort_values(["lines", "amount"], ascending=False).head(10).reset_index()
-        summary["top_vendors"] = [{"vendor": r.vendor, "lines": int(r.lines), "amount": round(float(r.amount), 2),
-                                   "max_score": round(float(r.max_score), 4)} for r in top.itertuples()]
-        summary["flagged_amount"] = round(float(flagged["total"].sum()), 2)
-        summary["span"] = _span(table["date"])
+        summary.update(transaction_summary(table, scores, bands))
     else:
         summary["latest_period"] = str(table["period_label"].max())
         summary["period"] = bundle["period"]

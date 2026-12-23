@@ -1,10 +1,10 @@
 /* ==========================================================================
-   risk.js - Risk intelligence page (/risk), Phase 6
+   risk.js - Risk intelligence page (/risk), Phases 6 and 7
 
-   The risk engines are trained in the IDE (mlservices/train_models.py) and run in the
-   backend. This page shows what each engine has learnt (in plain language), scores a file
+   The risk engines are trained in the IDE (mlservices) and run in the backend. This page shows what each engine has learnt (in plain language), scores a file
    from the library (POST /api/risk/scores) and shows every row's risk probability, band
-   and reasons. No model or algorithm is named here.
+   and reasons. "Unusual patterns" (Phase 7) shows how different a line is from normal
+   business (0-100) instead of a probability. No model or algorithm is named here.
    ========================================================================== */
 (async function () {
     "use strict";
@@ -38,6 +38,13 @@
         ? `<ul class="reasons">${reasons.map(r => `<li>${esc(r.text)}</li>`).join("")}</ul>` : '<span class="muted">Nothing unusual</span>';
     // A calibrated probability is never truly certain, so the very top is shown as "99%+".
     const riskPct = score => score >= 0.995 ? "99%+" : pct(score, 1);
+    // Unusual patterns: a degree of unusualness from 0 to 100, not a probability.
+    const PATTERN_BANDS = { high: "Very unusual", medium: "Unusual", low: "Typical" };
+    const points = score => score >= 0.995 ? "99+" : num(Math.round(100 * score));
+    const percentile = value => value >= 0.9995 ? "all" : `${num(Math.floor(1000 * value) / 10, 1)}%`;
+    const patternCell = r => `<div class="risk-score">${badge(PATTERN_BANDS[r.band], r.band)}<span class="mono">${points(r.score)}</span></div>
+        <span class="score-bar" title="Unusualness ${points(r.score)} of 100"><i style="width:${Math.max(2, Math.min(100, 100 * r.score))}%"></i></span>
+        ${r.band === "low" ? "" : `<small class="risk-more">more unusual than ${percentile(r.percentile)} ${r.percentile >= 0.9995 ? "normal lines on record" : "of normal lines"}</small>`}`;
     const riskCell = (score, band) => `<div class="risk-score">${badge(band, band)}<span class="mono">${riskPct(score)}</span></div>
         <span class="score-bar" title="Risk ${pct(score, 1)}"><i style="width:${Math.max(2, Math.min(100, 100 * score))}%"></i></span>`;
 
@@ -52,10 +59,15 @@
         $("engines").innerHTML = engines.map(item => {
             if (!item.ready) {
                 return `<div class="engine-tile"><span class="eyebrow">${esc(item.label)}</span><strong>Not trained yet</strong>
-                    <small>${esc(item.problem || "An analyst trains this engine from audited history in the IDE (see PHASE6.md). It appears here as soon as it is ready.")}</small></div>`;
+                    <small>${esc(item.problem || `An analyst trains this engine from audited history in the IDE (see ${item.guide}). It appears here as soon as it is ready.`)}</small></div>`;
             }
             const t = item.test;
-            const unit = item.task === "transaction" ? "invoice lines" : "vendors";
+            const unit = item.task === "vendor" ? "vendors" : "invoice lines";
+            if (!t) {                                     // unusual patterns, learnt without audited labels
+                return `<div class="engine-tile ready"><span class="eyebrow">${esc(item.label)}</span><strong>Ready ${badge("Quality not measured", "blue")}</strong>
+                    <small>${esc(item.short)}</small>
+                    <small>Learnt from ${num(item.examples)} invoice lines without audited results · trained ${esc(AL.date(item.trainedAt))}</small></div>`;
+            }
             return `<div class="engine-tile ready">
                 <span class="eyebrow">${esc(item.label)}</span>
                 <strong>${esc(item.quality.grade)} ${badge("Ready", "low")}</strong>
@@ -65,7 +77,8 @@
                     <span><small>Alerts right</small><b>${pct(t.precision)}</b><em>precision</em></span>
                     ${t.top ? `<span><small>Top ${t.top.share} %</small><b>${pct(t.top.recall)}</b><em>of problems found</em></span>` : ""}
                 </div>
-                <small>Learnt from ${num(item.examples)} audited ${esc(item.unit)}s (${num(item.irregularExamples)} irregular), tested on ${num(t.rows)} it had never seen · trained ${esc(AL.date(item.trainedAt))}</small>
+                <small>Learnt from ${item.task === "pattern" ? `${num(item.examples - item.irregularExamples)} normal invoice lines, without being shown any problem,`
+                    : `${num(item.examples)} audited ${esc(item.unit)}s (${num(item.irregularExamples)} irregular),`} tested on ${num(t.rows)} it had never seen · trained ${esc(AL.date(item.trainedAt))}</small>
                 ${item.signals.length ? `<div class="chips">${item.signals.map(s => `<span class="chip">${esc(s)}</span>`).join("")}</div>
                     <small class="muted">Signals it relies on most</small>` : ""}
             </div>`;
@@ -112,7 +125,7 @@
             const record = await AL.api("/api/risk/scores", AL.json("POST", { task, datasetId: $("scoreDataset").value }));
             $("scoreStatus").textContent = "";
             const unit = record.task === "vendor" ? "vendors" : "rows";
-            AL.toast(`${num(record.summary.rows)} ${unit} scored: ${num(record.summary.bands.high)} high risk.`, "success", 6000);
+            AL.toast(`${num(record.summary.rows)} ${unit} scored: ${num(record.summary.bands.high)} ${record.task === "pattern" ? "very unusual" : "high risk"}.`, "success", 6000);
             showScore(record);
             loadHistory();
         } catch (error) {
@@ -159,14 +172,17 @@
         if (chart) { chart.destroy(); chart = null; }
         history.replaceState(null, "", `?score=${record.id}`);
         const s = record.summary;
-        const isTx = record.task === "transaction";
+        const isPattern = record.task === "pattern";
+        const isTx = record.task !== "vendor";                     // one row per invoice line
         const unit = isTx ? "invoice lines" : "vendors";
         const threshold = s.threshold;
+        const watch = isPattern ? s.watch : threshold / 2;
+        const bandName = b => isPattern ? PATTERN_BANDS[b] : b[0].toUpperCase() + b.slice(1);
         $("report").classList.remove("hidden");
         $("report").innerHTML = `
             <div class="result-head reveal">
                 <div><span class="eyebrow">${esc(record.taskLabel)}</span>
-                    <h2>${num(s.bands.high)} high-risk ${unit} of ${num(s.rows)}</h2>
+                    <h2>${num(s.bands.high)} ${isPattern ? "very unusual" : "high-risk"} ${unit} of ${num(s.rows)}</h2>
                     <p>${esc(record.dataset?.name || "")} · scored by ${esc(record.createdByName)}, ${esc(AL.date(record.createdAt))}
                         · engine trained ${esc(AL.date(record.engine.trainedAt))} (${esc(record.engine.quality.grade.toLowerCase())})</p></div>
                 <div class="result-actions">
@@ -176,24 +192,24 @@
             ${record.notes.length ? `<div class="notice reveal">${AL.icon("info", 16)}<span>${record.notes.map(esc).join("<br>")}</span></div>` : ""}
             <div class="kpi-grid ${isTx ? "kpi-5" : "kpi-4"}">
                 ${kpi("rows", `${isTx ? "Invoice lines" : "Vendors"} scored`, s.rows, 0, isTx && s.span ? `${s.span[0]} to ${s.span[1]}` : `latest ${s.period || "period"}: ${s.latest_period || "—"}`, "#13253f")}
-                ${kpi("flag", "High risk", s.bands.high, 0, `probability ≥ ${pct(threshold)}`, "#d93a3a")}
-                ${kpi("alert", "Medium risk", s.bands.medium, 0, `probability ≥ ${pct(threshold / 2)}`, "#e0930f")}
-                ${kpi("check", "Expected problems", s.expected_irregular, 1, `sum of all probabilities`, "#1fa35f")}
-                ${isTx ? kpi("money", "Amount on high-risk lines", s.flagged_amount, 2, "to review first", "#2e6bd9") : ""}
+                ${kpi("flag", isPattern ? "Very unusual" : "High risk", s.bands.high, 0, isPattern ? `score ${points(threshold)} or more` : `probability ≥ ${pct(threshold)}`, "#d93a3a")}
+                ${kpi("alert", isPattern ? "Unusual" : "Medium risk", s.bands.medium, 0, isPattern ? `score ${points(watch)} to ${points(threshold)}` : `probability ≥ ${pct(watch)}`, "#e0930f")}
+                ${isPattern ? kpi("check", "Typical", s.bands.low, 0, "look like normal business", "#1fa35f") : kpi("check", "Expected problems", s.expected_irregular, 1, `sum of all probabilities`, "#1fa35f")}
+                ${isTx ? kpi("money", isPattern ? "Amount on very unusual lines" : "Amount on high-risk lines", s.flagged_amount, 2, "to review first", "#2e6bd9") : ""}
             </div>
             <div class="card">
                 <div class="split report-split">
-                    <div><h4 class="panel-title">${AL.icon("activity", 16)} How risk is spread</h4><div class="chart-box tall"><canvas id="histChart"></canvas></div></div>
-                    <div>${isTx ? `<h4 class="panel-title">${AL.icon("truck", 16)} Vendors with the most high-risk lines</h4>
-                        ${(s.top_vendors || []).length ? table(["Vendor", "High-risk lines", "Amount", "Highest risk"], s.top_vendors.map(v =>
-                            `<tr><td>${esc(v.vendor)}</td><td>${num(v.lines)}</td><td class="mono">${num(v.amount, 2)}</td><td class="mono">${riskPct(v.max_score)}</td></tr>`)) : empty("No high-risk lines.")}`
+                    <div><h4 class="panel-title">${AL.icon("activity", 16)} ${isPattern ? "How unusual the lines are" : "How risk is spread"}</h4><div class="chart-box tall"><canvas id="histChart"></canvas></div></div>
+                    <div>${isTx ? `<h4 class="panel-title">${AL.icon("truck", 16)} Vendors with the most ${isPattern ? "very unusual" : "high-risk"} lines</h4>
+                        ${(s.top_vendors || []).length ? table(["Vendor", isPattern ? "Very unusual lines" : "High-risk lines", "Amount", isPattern ? "Highest score" : "Highest risk"], s.top_vendors.map(v =>
+                            `<tr><td>${esc(v.vendor)}</td><td>${num(v.lines)}</td><td class="mono">${num(v.amount, 2)}</td><td class="mono">${isPattern ? points(v.max_score) : riskPct(v.max_score)}</td></tr>`)) : empty(isPattern ? "No very unusual lines." : "No high-risk lines.")}`
                         : `<h4 class="panel-title">${AL.icon("info", 16)} What the risk means</h4>
                         <p>The probability that the vendor sends at least one irregular invoice line in the ${esc(s.period || "period")} after ${esc(s.latest_period || "its latest one")},
                             judged from how it invoiced in its latest ${esc(s.period || "period")}. The Vendors page shows these scores too.</p>
                         <p class="muted small">Probabilities are calibrated: of vendors rated 30 %, about 3 in 10 had a problem in the audited history.</p>`}</div>
                 </div>
-                <div class="toolbar"><h4 class="panel-title">${AL.icon("flag", 16)} ${isTx ? "Riskiest invoice lines" : "Vendors by risk"}${s.listed < s.rows ? ` (top ${num(s.listed)})` : ""}</h4>
-                    <div class="chips" id="bandFilter">${["all", "high", "medium", "low"].map(b => `<button class="chip ${b === "all" ? "active" : ""}" type="button" data-band="${b}">${b === "all" ? "All" : b[0].toUpperCase() + b.slice(1)}</button>`).join("")}</div></div>
+                <div class="toolbar"><h4 class="panel-title">${AL.icon("flag", 16)} ${isPattern ? "Most unusual invoice lines" : isTx ? "Riskiest invoice lines" : "Vendors by risk"}${s.listed < s.rows ? ` (top ${num(s.listed)})` : ""}</h4>
+                    <div class="chips" id="bandFilter">${["all", "high", "medium", "low"].map(b => `<button class="chip ${b === "all" ? "active" : ""}" type="button" data-band="${b}">${b === "all" ? "All" : bandName(b)}</button>`).join("")}</div></div>
                 <div id="scoreRows"></div>
             </div>`;
 
@@ -202,14 +218,14 @@
         let shown = PAGE;
         const renderRows = () => {
             const rows = record.rows.filter(r => band === "all" || r.band === band);
-            $("scoreRows").innerHTML = rows.length ? table(["#", "Risk", isTx ? "Invoice line" : "Vendor", isTx ? "Amount" : "Spend", "Why"],
-                rows.slice(0, shown).map(r => `<tr><td class="mono">${r.rank}</td><td>${riskCell(r.score, r.band)}</td>
+            $("scoreRows").innerHTML = rows.length ? table(["#", isPattern ? "Unusualness" : "Risk", isTx ? "Invoice line" : "Vendor", isTx ? "Amount" : "Spend", "Why"],
+                rows.slice(0, shown).map(r => `<tr><td class="mono">${r.rank}</td><td>${isPattern ? patternCell(r) : riskCell(r.score, r.band)}</td>
                     ${isTx ? `<td class="line"><strong>${esc(r.vendor)}</strong><br><small class="muted">${esc(r.item || "—")} · ${esc(r.invoice || "no invoice no.")} · ${esc(r.date || "no date")} · row ${r.row}</small></td>
                         <td class="mono nowrap">${num(r.amount, 2)}</td>`
                         : `<td class="line"><strong>${esc(r.vendor)}</strong><br><small class="muted">${esc(r.period)} · ${num(r.lines)} line(s)</small></td>
                         <td class="mono nowrap">${num(r.spend, 2)}</td>`}
                     <td class="why">${reasonsHtml(r.reasons)}</td></tr>`))
-                + (rows.length > shown ? `<div class="more-row"><span class="muted small">Showing ${num(shown)} of ${num(rows.length)}${s.listed < s.rows ? ` (the riskiest ${num(s.listed)} are listed; the CSV has all ${num(s.rows)})` : ""}</span>
+                + (rows.length > shown ? `<div class="more-row"><span class="muted small">Showing ${num(shown)} of ${num(rows.length)}${s.listed < s.rows ? ` (the ${isPattern ? "most unusual" : "riskiest"} ${num(s.listed)} are listed; the CSV has all ${num(s.rows)})` : ""}</span>
                     <button class="btn btn-secondary btn-sm" type="button" data-more>Show ${num(Math.min(PAGE, rows.length - shown))} more</button></div>` : "")
                 : empty("No rows in this band.");
         };
@@ -238,11 +254,11 @@
         } else {
             chart = new Chart(canvas, {
                 type: "bar",
-                data: { labels: s.histogram.map((_, i) => `${i * 10}–${(i + 1) * 10} %`),
+                data: { labels: s.histogram.map((_, i) => `${i * 10}–${(i + 1) * 10}${isPattern ? "" : " %"}`),
                     datasets: [{ data: s.histogram, borderRadius: 4,
-                        backgroundColor: s.histogram.map((_, i) => (i + 0.5) / 10 >= threshold ? AL.colors.red : (i + 0.5) / 10 >= threshold / 2 ? AL.colors.amber : AL.colors.green) }] },
+                        backgroundColor: s.histogram.map((_, i) => (i + 0.5) / 10 >= threshold ? AL.colors.red : (i + 0.5) / 10 >= watch ? AL.colors.amber : AL.colors.green) }] },
                 options: { maintainAspectRatio: false, plugins: { legend: { display: false } },
-                    scales: { x: { title: { display: true, text: "Risk probability" } }, y: { title: { display: true, text: unit } } } }
+                    scales: { x: { title: { display: true, text: isPattern ? "Unusualness (0 to 100)" : "Risk probability" } }, y: { title: { display: true, text: unit } } } }
             });
         }
         $("report").querySelectorAll("[data-count]").forEach(element =>

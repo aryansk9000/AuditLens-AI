@@ -53,14 +53,16 @@ AuditLens AI/
 ├── mlservices/           Python: analytics, ML, deep learning
 │   ├── app/analytics/    Phase 4: schema, mapping, profiling, statistics, quality, cleaning, Excel report
 │   ├── app/audit/        Phase 5: three-way match, duplicates, payments, vendor list, stock, Benford, audit report
-│   ├── app/ml/           Phase 6: risk features, training (tuning, ensemble, calibration), explanations, engine registry
+│   ├── app/ml/           Phase 6: risk features, training (tuning, ensemble, calibration), explanations, engine registry;
+│   │                     Phase 7: autoencoder.py (TensorFlow), novelty.py (website engine), patterns.py
 │   ├── app/anomaly/      rule, statistical and Isolation Forest detectors
 │   ├── app/ingestion/    Phase 3: file reader + validator
 │   ├── analyze_dataset.py   Phase 4 entry point (JSON in -> JSON out)
 │   ├── audit_files.py       Phase 5 entry point (JSON in -> JSON out)
-│   ├── ml_models.py         Phase 6 scoring entry point for the website (JSON in -> JSON out)
+│   ├── ml_models.py         Phase 6-7 scoring entry point for the website (JSON in -> JSON out)
 │   ├── train_models.py      Phase 6 training, run in the IDE terminal (never by the website)
-│   ├── notebooks/        Jupyter: phase6_model_training.ipynb (Phases 6-8)
+│   ├── train_autoencoder.py Phase 7 training (TensorFlow), run in the IDE terminal
+│   ├── notebooks/        Jupyter: phase6_model_training.ipynb, phase7_autoencoder.ipynb
 │   ├── models/           trained risk engines: <task>/<run>/engine.joblib + metadata.json + report (git-ignored)
 │   ├── reports/          measured metrics + plots
 │   └── datasets/         samples + raw / synthetic / processed
@@ -72,7 +74,7 @@ AuditLens AI/
 
 Requirements: Node.js 20+, Python 3.12, MongoDB 7+ running locally.
 Beginner guides: `SETUP.md` (Phase 1 setup), `PHASE2.md` (roles, companies, vendors), `PHASE3.md` (file and folder upload),
-`PHASE4.md` (data analytics and cleaning), `PHASE5.md` (cross-file business auditing) and `PHASE6.md` (risk engines).
+`PHASE4.md` (data analytics and cleaning), `PHASE5.md` (cross-file business auditing), `PHASE6.md` (risk engines) and `PHASE7.md` (unusual patterns).
 
 ```powershell
 # One time - Python environment (Node starts Python itself; no Python server to run)
@@ -81,8 +83,9 @@ py -3.12 -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python check_environment.py --pretty
-python -m pytest test_ml.py test_audit.py test_analytics.py test_inspector.py
+python -m pytest test_autoencoder.py test_autoencoder_training.py test_ml.py test_audit.py test_analytics.py test_inspector.py
 python train_models.py          # Phase 6: trains the risk engines (thorough: 20-60 min; --profile quick: ~1 min)
+python train_autoencoder.py     # Phase 7: trains the unusual-pattern engine (estimated 25-45 min; --check trains nothing)
 
 # Backend (the only terminal you need)
 cd backend
@@ -91,7 +94,7 @@ npm run migrate     # one time: copies your old "anomai" database
 npm run backup      # optional: copies your database before an upgrade
 npm run setup
 npm start
-npm test            # API tests for Phases 2-6 (use their own *_test databases)
+npm test            # API tests for Phases 2-7 (use their own *_test databases)
 ```
 
 Open http://localhost:8080/auditlens
@@ -106,13 +109,13 @@ Health checks: `/api/health` and `/api/health/python`.
 - [x] 4. Data analytics and cleaning
 - [x] 5. Cross-file business auditing
 - [x] 6. Machine learning model training (risk intelligence)
-- [ ] 7. TensorFlow Autoencoder
+- [x] 7. TensorFlow Autoencoder (unusual patterns)
 - [ ] 8. Hybrid detection and model comparison
 - [ ] 9. Dashboard and reporting
 - [ ] 10. Power BI integration
 - [ ] 11. Testing, documentation and deployment
 
-## Roles (Phases 2-6)
+## Roles (Phases 2-7)
 
 | Role | Can do |
 |---|---|
@@ -125,7 +128,7 @@ Every company is a separate workspace: every query is filtered by `companyId`,
 so one company can never read another company's vendors, users, history or files.
 The full permission matrix is in `backend/config/roles.js` and on the Team page.
 
-## REST API (Phases 2-6)
+## REST API (Phases 2-7)
 
 | Method and path | Permission |
 |---|---|
@@ -155,7 +158,7 @@ The full permission matrix is in `backend/config/roles.js` and on the Team page.
 | `PUT /api/datasets/:id/mapping` body `{ mapping: { column: field \| null } }` | analysis:run |
 | `DELETE /api/datasets/:id` | datasets:delete (admin) |
 | `GET /api/risk/status` (engines ready, quality, signals; no model names) | risk:use |
-| `POST /api/risk/scores` body `{ task: "transaction" \| "vendor", datasetId }` | risk:use |
+| `POST /api/risk/scores` body `{ task: "transaction" \| "vendor" \| "pattern", datasetId }` | risk:use |
 | `GET /api/risk/scores`, `GET /api/risk/scores/:id`, `GET /api/risk/scores/:id/csv` | risk:use |
 | `GET /api/risk/vendors` (latest risk of each registered vendor) | risk:use |
 
@@ -236,6 +239,22 @@ GET  /api/risk/vendors   latest vendor risk matched to the Vendors page (legal s
 ```
 
 The website never trains and never names a model or algorithm: it shows risk probabilities, bands and plain-English reasons.
+
+## Unusual patterns (Phase 7)
+
+```
+IDE:      python train_autoencoder.py   or   notebooks/phase7_autoencoder.ipynb
+  invoice history -> 19 features per line, computed quarter by quarter -> time split (test = most recent 20 %)
+  -> autoencoders trained on NORMAL lines only (TensorFlow, tf.GradientTape loop, early stopping)
+  -> 36 settings compared by forward validation -> best 5 repeated with other random starts
+  -> 7 networks averaged -> one test (against Isolation Forest) -> trained again on all normal lines
+  -> mlservices/models/pattern/<run>/engine.joblib (NumPy copy, SHA-256) + network_N.keras + metadata.json + Excel report
+
+Website:  POST /api/risk/scores { task: "pattern" }  -> no TensorFlow needed
+  distance = rebuilding error + how empty the area of the bottleneck is; score 0-100, 50 = alert level
+```
+
+The score is a degree of unusualness, not a probability. Labels are optional: `--label none` learns from unaudited history.
 
 ## Data preservation
 

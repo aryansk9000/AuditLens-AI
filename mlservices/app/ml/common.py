@@ -1,7 +1,7 @@
 """
-common.py - settings and small helpers shared by the Phase 6 machine-learning modules.
+common.py - settings and small helpers shared by the Phase 6 and 7 machine-learning modules.
 
-The settings live in config.json, which Node also reads (backend/config/ml.js), so the screen,
+The settings live in config.json, which Node also reads (backend/config/risk.js), so the screen,
 the API and Python always agree on the tasks, models and options.
 """
 import json
@@ -19,6 +19,7 @@ ML_VERSION = CONFIG["version"]
 TASKS = {task["key"]: task for task in CONFIG["tasks"]}
 MODELS = {model["key"]: model for model in CONFIG["models"]}
 PROFILES = CONFIG["profiles"]
+PATTERN_PROFILES = CONFIG["pattern_profiles"]
 DEFAULTS = CONFIG["defaults"]
 LIMITS = CONFIG["limits"]
 APPROVAL_LIMITS = CONFIG["approval_limits"]
@@ -44,6 +45,8 @@ def task_or_error(task):
 
 def training_options(task, profile="thorough", **overrides):
     """Defaults + the chosen profile + any overrides from the command line. Raises ValueError for bad values."""
+    if task == "pattern":
+        raise ValueError("The unusual-pattern engine is trained with train_autoencoder.py (see PHASE7.md).")
     if profile not in PROFILES:
         raise ValueError(f'Unknown profile "{profile}". Use one of: {", ".join(PROFILES)}.')
     options = {**DEFAULTS, **{key: value for key, value in overrides.items() if value is not None}, "profile": profile}
@@ -82,6 +85,12 @@ def quality_of(roc_auc):
         if (roc_auc or 0) >= level["min_roc_auc"]:
             return {"grade": level["grade"], "text": level["text"]}
     return {"grade": QUALITY[-1]["grade"], "text": QUALITY[-1]["text"]}
+
+
+def pattern_quality_of(pr_auc):
+    """Stricter scale for the unusual-pattern engine: it never saw a problem, so ranking quality (PR-AUC) decides."""
+    level = next(level for level in CONFIG["pattern_quality"] if (pr_auc or 0) >= level["min_pr_auc"])
+    return {"grade": level["grade"], "text": level["text"]}
 
 
 def label_text(value):

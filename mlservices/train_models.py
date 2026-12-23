@@ -66,6 +66,9 @@ def show_runs(models_dir):
             print("  no runs yet")
         for meta in runs:
             t = meta["test"]
+            if not t:                                    # the unusual-pattern engine can be trained without labels
+                print(f"  {'*' if meta['run'] == active else ' '} {meta['run']}  {meta['profile']:<8} {meta['best_label']:<20} trained without labels")
+                continue
             print(f"  {'*' if meta['run'] == active else ' '} {meta['run']}  {meta['profile']:<8} {meta['best_label']:<20} "
                   f"test ROC-AUC {t['roc_auc']:.3f}  PR-AUC {t['pr_auc']:.3f}  recall {t['recall']:.0%}  precision {t['precision']:.0%}"
                   f"  ({meta['quality']['grade']})")

@@ -1,11 +1,11 @@
 """
-ml_models.py - Phase 6 entry point, run by Node.js with child_process.
+ml_models.py - Phase 6 and 7 entry point, run by Node.js with child_process.
 
 stdin (JSON):
-  {"action": "score", "task": "transaction" | "vendor", "file": {"path", "name", "mapping"}, "out_csv": "....csv", "limit": 1000}
+  {"action": "score", "task": "transaction" | "vendor" | "pattern", "file": {"path", "name", "mapping"}, "out_csv": "....csv", "limit": 1000}
 stdout (JSON, last line): {"ok": true, ...}  or  {"ok": false, "error": "..."} with exit code 1
 
-Training is NOT available here: it runs in the IDE with train_models.py or notebooks/phase6_model_training.ipynb.
+Training is NOT available here: it runs in the IDE with train_models.py and train_autoencoder.py (or the notebooks).
 """
 import json
 import sys
