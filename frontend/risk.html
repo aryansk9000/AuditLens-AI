@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Risk intelligence · AuditLens AI</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%231fa35f'/%3E%3Ccircle cx='10.5' cy='10.5' r='5' fill='none' stroke='white' stroke-width='2'/%3E%3Cpath d='M14.5 14.5L19 19' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div id="appShell" class="shell">
+    <aside id="sidebar" class="sidebar"></aside>
+    <div class="scrim" id="scrim"></div>
+
+    <div class="main">
+        <header id="topbar" class="topbar"></header>
+
+        <main class="content">
+            <section class="view">
+                <div class="hero">
+                    <div>
+                        <span class="eyebrow">Risk intelligence</span>
+                        <h2>Know which invoices and vendors to check first.</h2>
+                        <p>AuditLens AI has learnt from audited history what irregular invoices and risky vendors look like. Give it a
+                            new file and it rates every invoice line and every vendor, and tells you in plain words why.</p>
+                    </div>
+                    <div class="flow" aria-label="Risk steps">
+                        <div class="flow-step"><span data-icon="upload"></span>Upload</div>
+                        <div class="flow-line"></div>
+                        <div class="flow-step"><span data-icon="target"></span>Score</div>
+                        <div class="flow-line"></div>
+                        <div class="flow-step"><span data-icon="lens"></span>Explain</div>
+                        <div class="flow-line"></div>
+                        <div class="flow-step"><span data-icon="flag"></span>Review</div>
+                    </div>
+                </div>
+
+                <section class="card reveal" id="engineCard">
+                    <div class="section-head"><div><h3>Risk engines</h3><p>What each engine has learnt, and how well it did on audited cases it had never seen.</p></div></div>
+                    <div class="engine-grid" id="engines"><div class="empty">Loading…</div></div>
+                </section>
+
+                <section class="card reveal" id="scoreCard">
+                    <div class="section-head"><div><h3>Score a file</h3><p>Every row gets a risk probability, a band (high, medium or low) and the reasons behind it.</p></div>
+                        <a class="btn btn-secondary btn-sm" href="/datasets"><span data-icon="upload"></span> Upload files</a></div>
+                    <div class="task-pick" id="taskPick" role="radiogroup" aria-label="What to score"></div>
+                    <div class="score-form">
+                        <label class="field"><span>File from your library</span><select class="select" id="scoreDataset"></select></label>
+                        <div class="field"><span>&nbsp;</span>
+                            <button class="btn btn-primary" id="score" type="button" disabled>
+                                <span class="spinner"></span><span class="btn-label-idle">Score risk</span><span class="btn-label-busy">Scoring…</span>
+                            </button></div>
+                    </div>
+                    <p role="status" id="scoreStatus" class="status-line"></p>
+                </section>
+
+                <section class="card reveal" id="historyCard">
+                    <div class="section-head"><div><h3>Scored files</h3><p>Every file your team has scored. Open one to see its results again.</p></div></div>
+                    <div id="history"><div class="empty">Loading…</div></div>
+                </section>
+
+                <section id="report" class="hidden"></section>
+            </section>
+        </main>
+    </div>
+</div>
+
+<script src="/shell.js"></script>
+<script src="/risk.js"></script>
+</body>
+</html>

@@ -15,6 +15,9 @@ __pycache__/
 backend/uploads/
 backend/storage/
 
+# ---- Trained risk engines (Phase 6): rebuilt with "python train_models.py", can be tens of MB ----
+mlservices/models/
+
 # ---- OS / editor ----
 Thumbs.db
 .DS_Store

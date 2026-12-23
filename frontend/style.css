@@ -1113,3 +1113,45 @@ td.diff-new { color: var(--green-800); font-weight: 600; }
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
     .reveal { opacity: 1; transform: none; }
 }
+
+/* ==========================================================================
+   Risk intelligence page (Phase 6)
+   ========================================================================== */
+#engineCard, #scoreCard { margin-bottom: 20px; }
+.engine-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.engine-tile { display: grid; gap: 6px; align-content: start; padding: 16px 18px; border: 1px dashed var(--line); border-radius: 14px; background: var(--surface-2); }
+.engine-tile.ready { border-style: solid; border-color: var(--green-200); background: var(--green-50); }
+.engine-tile > strong { display: flex; align-items: center; gap: 8px; font-size: 19px; font-weight: 800; }
+.engine-tile > small { color: var(--muted); font-size: 12.5px; }
+.engine-tile .eyebrow { color: var(--green-700); }
+.engine-tile .mini-stats { margin: 4px 0; }
+.engine-tile .mini-stats > span { background: var(--surface); }
+.engine-tile .chips { margin-top: 2px; }
+.task-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.task-option { display: grid; gap: 3px; padding: 12px 14px; text-align: left; border: 1px solid var(--line-2); border-radius: 12px;
+    background: var(--surface); cursor: pointer; font: inherit; color: var(--ink); transition: border-color .2s, background .2s, box-shadow .2s; }
+.task-option:hover:not(:disabled) { border-color: var(--green-400); }
+.task-option:disabled { cursor: not-allowed; opacity: .6; }
+.task-option.active { border-color: var(--green-500); background: var(--green-50); box-shadow: 0 0 0 3px rgba(31, 163, 95, .12); }
+.task-option strong { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.task-option small { color: var(--muted); font-size: 12px; line-height: 1.35; }
+.score-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; align-items: end; }
+.score-form .select { width: 100%; }
+.score-form .field > span { display: block; }
+p.small, .muted.small { font-size: 12.5px; }
+.chart-box.tall { height: 280px; }
+.reasons { margin: 0; padding-left: 16px; font-size: 12.5px; line-height: 1.45; }
+.reasons li::marker { color: var(--red); }
+td.nowrap { white-space: nowrap; }
+td.why { min-width: 260px; }
+td.line { min-width: 230px; }
+#scoreRows table { min-width: 760px; }
+.risk-score { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.more-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 4px 2px; }
+.score-bar { position: relative; display: block; width: 92px; height: 6px; margin-top: 6px; border-radius: 99px; background: var(--line-2); overflow: hidden; }
+.score-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: linear-gradient(90deg, var(--amber), var(--red)); }
+.risk-cell { display: grid; gap: 3px; }
+.risk-cell small { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+@media (max-width: 980px) {
+    .engine-grid, .task-pick, .score-form { grid-template-columns: 1fr; }
+}

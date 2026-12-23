@@ -524,9 +524,9 @@
         const summary = anomalies.summary || {};
         const findings = anomalies.findings || [];
         panel.innerHTML = `
-            <div class="notice">${AL.icon("info", 18)}<div>Row-level findings from business rules, statistics (IQR, z-score) and Isolation Forest.
-                ${summary.ml_status && summary.ml_status !== "completed" ? `<br><small>Isolation Forest: ${esc(summary.ml_status)} — ${esc(summary.ml_reason || "")}</small>` : ""}
-                Phases 6–8 add trained models and the autoencoder.</div></div>
+            <div class="notice">${AL.icon("info", 18)}<div>Row-level findings from business rules, statistics (IQR, z-score) and AI pattern detection.
+                ${summary.ml_status && summary.ml_status !== "completed" ? `<br><small>AI pattern detection: ${esc(summary.ml_status)} — ${esc(summary.ml_reason || "")}</small>` : ""}
+                For risk scores learnt from audited history, use <a href="/risk">Risk intelligence</a>.</div></div>
             <div class="toolbar"><button class="btn btn-secondary btn-sm" type="button" data-act="findings-csv">${AL.icon("download", 15)} Findings CSV</button></div>
             <section data-findings></section>`;
         const explorer = AL.renderFindings
@@ -534,7 +534,7 @@
             : { rows: [] };
         panel.querySelector('[data-act="findings-csv"]').onclick = () => {
             if (!explorer.rows.length) return AL.toast("There are no findings to export.", "info");
-            const rows = explorer.rows.map(f => ({ row: f.row, column: f.column, issue: f.issues.join("; "), detected_by: f.methods.join("; "),
+            const rows = explorer.rows.map(f => ({ row: f.row, column: f.column, issue: f.issues.join("; "), detected_by: f.methods.map(m => AL.methodLabel ? AL.methodLabel(m) : m).join("; "),
                 severity: f.severity, confidence: f.confidence === null ? "" : Math.round(f.confidence * 100), reason: f.message }));
             AL.saveBlob(new Blob([AL.toCsv(rows, ["row", "column", "issue", "detected_by", "severity", "confidence", "reason"])], { type: "text/csv" }), `${String(title).replace(/\.[^.]+$/, "")}_findings.csv`);
             AL.toast(`Exported ${rows.length} findings.`, "success");

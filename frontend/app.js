@@ -16,7 +16,7 @@
     const PAGE_SIZE = 25;
     const STAGES = ["Upload & validate", "Detect types", "Map columns", "Profile & statistics", "Score quality", "Clean & re-score", "Save report"];
     const SEVERITY_RANK = { high: 3, medium: 2, low: 1 };
-    const METHOD_LABELS = { rule: "Business rule", iqr: "IQR statistics", zscore: "Z-score", isolation_forest: "Isolation Forest" };
+    const METHOD_LABELS = { rule: "Business rule", iqr: "Statistical outlier", zscore: "Extreme value", isolation_forest: "Unusual pattern (AI)" };
 
     let selectedFile = null;
     let previewToken = 0;
@@ -38,7 +38,7 @@
         $("authBrand").innerHTML = `${AL.logo(42)}<span><strong>AuditLens AI</strong><small>Intelligent business data auditing</small></span>`;
         $("authPoints").innerHTML = [
             ["shield", "Schema-first profiling, validation and cleaning"],
-            ["lens", "Business rules, statistics and Isolation Forest together"],
+            ["lens", "Business rules, statistics and AI pattern detection together"],
             ["history", "Every change and every analysis kept in your private history"]
         ].map(([icon, text]) => `<li>${AL.icon(icon, 16)}${text}</li>`).join("");
         [["flowIcon1", "columns"], ["flowIcon2", "analyze"], ["flowIcon3", "shield"], ["flowIcon4", "wand"]]
@@ -758,7 +758,7 @@
                 ${chartCard("Reliability", "Overall score after cleaning (0–100)", "reliability", true)}
                 ${chartCard("Quality dimensions", "Before vs after cleaning (0–100)", "dimensions")}
                 ${chartCard("Findings by severity", "How serious the findings are", "severity")}
-                ${chartCard("Evidence by method", summary.ml_status && summary.ml_status !== "completed" ? `Isolation Forest ${AL.escape(summary.ml_status)}: ${AL.escape(summary.ml_reason || "")}` : "Which detector produced the evidence", "methods")}
+                ${chartCard("Evidence by method", summary.ml_status && summary.ml_status !== "completed" ? `AI pattern detection ${AL.escape(summary.ml_status)}: ${AL.escape(summary.ml_reason || "")}` : "Which detector produced the evidence", "methods")}
             </div>
             <section class="card reveal" data-section="findings"></section>
             <div class="split">
@@ -877,7 +877,7 @@
         if (methods.every(value => value === 0)) empty("methods", "No evidence was produced.");
         else make("methods", {
             type: "bar",
-            data: { labels: ["Business rules", "Statistics", "Isolation Forest"], datasets: [{ label: "Evidence", data: methods, backgroundColor: [C.navy, C.blue, C.green], borderRadius: 6 }] },
+            data: { labels: ["Business rules", "Statistics", "AI patterns"], datasets: [{ label: "Evidence", data: methods, backgroundColor: [C.navy, C.blue, C.green], borderRadius: 6 }] },
             options: { indexAxis: "y", maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: C.line } }, y: { grid: { display: false } } } }
         });
     }
@@ -1090,6 +1090,7 @@
     }
 
     AL.renderFindings = renderFindings;   // reused by the Phase 4 report (report.js)
+    AL.methodLabel = methodLabel;
 
     /* ======================================================================
        7. Analysis history

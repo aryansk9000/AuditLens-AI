@@ -23,6 +23,7 @@
 
     const canUpload = AL.can("datasets:upload");
     const canAnalyze = AL.can("analysis:run");
+    const canRisk = AL.can("risk:use");
     const canDelete = AL.can("datasets:delete");
     const PARALLEL_UPLOADS = 3;
     const SYSTEM_FILES = /^(\.|~\$)|^(thumbs\.db|desktop\.ini)$/i;   // hidden files, Excel lock files, Windows extras
@@ -583,6 +584,7 @@
                 <td class="row-actions">
                     <button class="icon-btn" type="button" data-act="download" title="Download the original" aria-label="Download">${AL.icon("download", 15)}</button>
                     ${canAnalyze && dataset.status !== "invalid" ? `<button class="icon-btn" type="button" data-act="analyze" title="Analyze and clean this dataset" aria-label="Analyze">${AL.icon("analyze", 15)}</button>` : ""}
+                    ${canRisk && dataset.status !== "invalid" ? `<a class="icon-btn" href="/risk?dataset=${encodeURIComponent(dataset.id)}" title="Score the risk of every row" aria-label="Score risk">${AL.icon("target", 15)}</a>` : ""}
                     ${canDelete ? `<button class="icon-btn danger" type="button" data-act="delete" title="Delete" aria-label="Delete">${AL.icon("trash", 15)}</button>` : ""}
                 </td>
             </tr>`).join("");
@@ -647,6 +649,7 @@
             if (!row) return;
             const dataset = library.datasets.find(item => item.id === row.dataset.id);
             const action = event.target.closest("[data-act]");
+            if (event.target.closest("a[href]")) return;
             if (!action) return openDetail(dataset.id);
             if (action.dataset.act === "download") return download(dataset, action);
             if (action.dataset.act === "analyze") return analyze(dataset, action);

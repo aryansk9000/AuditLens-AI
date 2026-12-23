@@ -365,8 +365,8 @@ In many natural financial datasets the first digit d appears with probability lo
 50 amounts (we say "too few" below that, as in the 26-invoice demo) and is only a screening signal, never proof.
 
 **Q: What is the vendor "flag score"? Is it the Phase 6 risk model?**
-No. It is a transparent count for this audit only: 10 per high, 4 per medium, 1 per low finding, capped at 100. Phase 6 trains a
-machine-learning model for vendor risk; the delivery statistics (on-time %) and findings from Phase 5 are inputs it can use.
+No. It is a transparent count for this audit only: 10 per high, 4 per medium, 1 per low finding, capped at 100. Phase 6's vendor
+risk engine is separate: a forecast learnt from labelled invoice history (see the Phase 6 section).
 
 **Q: How do reviewers work with findings?**
 Each finding has an ID (`F0001`, most serious first), the file and **original row numbers**, and a status: open, confirmed,
@@ -379,3 +379,120 @@ counts, row numbers, report sheets and unchanged originals (SHA-256), tolerances
 exposure counted once, whole-PO fallback, duplicates across files, saved mapping used, clear errors, and Benford against generated
 data. `npm test` adds 6 API tests: config, the full demo audit through the API, options and mapping changing the result,
 validation, finding review and verified savings, company isolation and roles.
+
+## Phase 6: Machine learning model training (risk intelligence)
+
+### The flow
+1. **Train in the IDE** (`python train_models.py` or `notebooks/phase6_model_training.ipynb`), never on the website.
+2. Labelled history → Phase 4 column mapping → **features** → **time split** → **repeated stratified k-fold CV with random search**
+   → **ensemble** → choose by CV PR-AUC → **calibrate** → **threshold** on CV → **one test** → **refit on all rows** → save.
+3. Saved in `mlservices/models/<task>/<run>/`: `engine.joblib`, `metadata.json` (metrics + SHA-256), `training_report.xlsx`;
+   `active.json` says which run the website uses.
+4. **Website**: Risk intelligence page scores a library file (`POST /api/risk/scores` → `ml_models.py`) and shows a calibrated
+   probability, a band and plain-English reasons per row. The Vendors page shows each vendor's latest risk. No model names.
+
+### Likely questions
+
+**Q: What do the two engines predict?**
+*Invoice line risk*: the probability that an invoice line is irregular. *Vendor risk*: the probability that a vendor sends at
+least one irregular line in the **next** quarter, judged from its behaviour this quarter. The second is a forecast, so its label
+comes from the following period and its features only from the current one; that keeps the future out of the inputs.
+
+**Q: Which algorithms did you compare and why?**
+Logistic Regression (linear, interpretable baseline), Random Forest (bagged trees, robust, little tuning), XGBoost (gradient
+boosting, usually strongest on tabular data) and Isolation Forest (unsupervised anomaly detection, no labels). Isolation Forest is
+the baseline that shows what labels add: on the demo test data it reaches PR-AUC ≈ 0.48 against ≈ 0.88 for the supervised engine.
+
+**Q: What features do the models use?**
+21 per invoice line, built only from business columns: amount, quantity and unit price (log), price vs the item's usual price,
+quantity vs usual, amount vs the vendor's usual (ratio and robust z-score), round 100 / 1000, just below an approval limit,
+other just-below-limit invoices from the vendor within 7 days, same vendor + same amount, exact copies, weekend, month end,
+days to due date, invoices from the vendor that day, days since the vendor's previous line, vendor size, rare vendor, tax-rate
+deviation. 15 per vendor-quarter: number of lines, spend, average line, amount variability, number of items, average and largest
+price deviation, quantity deviation, share of round / weekend / short-due / just-below-limit / repeated amounts, spend growth,
+periods active. "Usual" values are medians per item or vendor.
+
+**Q: How did you avoid label leakage?**
+Only a fixed list of mapped business fields can become features. The label column and free-text columns (here "Irregularity type")
+are never inputs, and the program refuses a label column that is a model input. Scaling and filling in missing values happen
+inside each scikit-learn Pipeline, so they are learnt from the training folds only. The threshold and the calibration are chosen
+on out-of-fold predictions, never on the test data.
+
+**Q: Why a time split and not a random split?**
+In real use the engine scores invoices that come **after** everything it learnt from. The test part is the most recent 20 %
+(for vendors, whole recent quarters), so the test imitates that. A random split would let the model see the future and look
+better than it is. If the recent part has fewer than 5 irregular rows, the program falls back to a stratified random split and says so.
+
+**Q: Explain your cross-validation and tuning.**
+On the training part only: 5-fold **stratified** CV (each fold keeps the same share of irregular rows), **repeated 3 times** with
+different shuffles in the thorough profile (more stable estimates, with a standard deviation). Random search tries 16 settings for
+Logistic Regression, 24 for Random Forest, 60 for XGBoost and 6 for Isolation Forest (1,590 fits for invoice lines). Each model
+keeps the setting with the best mean CV PR-AUC. Random search covers wide ranges better than a grid for the same number of fits.
+
+**Q: Why PR-AUC and not accuracy?**
+Only 4.4 % of lines are irregular, so calling everything "normal" is 95.6 % accurate and useless. PR-AUC (average precision)
+measures how well irregular rows are ranked at the top; chance level equals the irregular share (≈ 0.044). We also report ROC-AUC,
+precision, recall, F1, MCC, balanced accuracy, Brier score and the share of problems caught in the riskiest 5 % / 10 %.
+
+**Q: How did you handle class imbalance?**
+Class weights (`balanced`, `balanced_subsample`) and XGBoost `scale_pos_weight` are part of the search, so CV decides how much
+weight helps. PR-AUC as the selection metric and a threshold chosen by F1 also avoid the "everything is normal" trap.
+
+**Q: What is the ensemble?**
+The tuned supervised models' out-of-fold scores are each put on a probability scale with **Platt scaling** and averaged, weighted
+by how much better than chance each model is (models with less than a quarter of the best gain are dropped). The ensemble competes
+with the single models; the best CV PR-AUC wins. On the demo, XGBoost wins for invoice lines and the ensemble for vendors.
+
+**Q: What is calibration and why does it matter?**
+A model score of 0.8 is not automatically an 80 % chance. **Isotonic regression** (a monotone step function; Platt scaling when
+there are fewer than 100 irregular rows) maps scores to observed frequencies on out-of-fold data. So "30 %" on the website means
+about 3 in 10 such rows were irregular. Check: the demo file gets an expected 79.6 problems against 83 in the answer key. Brier
+score and a calibration chart are in the report.
+
+**Q: How is the alert threshold chosen?**
+On the calibrated out-of-fold predictions: the threshold with the best F1 (default), or the highest threshold that still reaches a
+recall target such as 80 %. High band = at or above it, medium = at least half of it, low = below.
+
+**Q: Why refit on all rows after testing?**
+The test measures the method. Once measured, the deployed engine should learn from every labelled example, including the most
+recent ones, which matter most. The same settings, calibration and threshold are kept, so nothing is chosen with the test data.
+
+**Q: How are the scores explained?**
+For an XGBoost engine, exact **SHAP** values from XGBoost (TreeSHAP); they add up to the model output. For Logistic Regression,
+coefficient × standardised value. For the ensemble or a forest, occlusion: how much the score drops when a feature is set to its
+typical (median) value. Only features that raised the score **and** are unusual in context become reasons ("quantity 1" is not a
+reason if the item is always bought one at a time), at most one per topic, in plain words such as "amount 58,416 is 4.3× this
+vendor's usual 13,228".
+
+**Q: Why does the website hide the model names?**
+Users need decisions, not algorithms: a probability, a band and the reasons. Model details belong to the people who build and
+validate the engine, so they are in the IDE output, `metadata.json` and the Excel training report.
+
+**Q: Why train in the IDE and not on the website?**
+Training is heavy (minutes to an hour on all CPU cores), needs supervision and a decision about whether the new engine is good
+enough. Separating it keeps the website fast and means only a trained, tested, saved engine reaches users. `--no-publish` saves a
+run without activating it; `--publish <task> <run>` activates or rolls back to a run.
+
+**Q: Joblib files are pickles. Is loading them safe?**
+Loading a pickle can run code, so: the website never sends a path (Node only names the task); Python loads only
+`models/<task>/<run>/engine.joblib` where the run id matches a strict pattern; and the SHA-256 written at training time (in
+`metadata.json` and `active.json`) is checked before every load. A changed file is refused; this is tested.
+
+**Q: How good are the engines on the demo data?**
+Quick profile, test data the engine never saw: invoice lines ROC-AUC ≈ 0.98, PR-AUC ≈ 0.88, recall ≈ 85 %, precision ≈ 82 %;
+vendors ROC-AUC ≈ 0.88. On `invoices_to_score.csv` 63 of the 83 planted problems are in the high band and 43 of the top 50 rows
+are real problems. The thorough profile searches much wider; its numbers are in `metadata.json` after you train.
+
+**Q: What are the limits?**
+The data is synthetic: real irregularities are rarer, more varied and adapt. Labels come from past audits, which miss problems
+(3 % are mislabelled on purpose), so the engine can only learn what auditors found. It needs retraining as behaviour drifts
+(each run is timestamped and can be rolled back). Phase 7 adds a TensorFlow autoencoder and Phase 8 compares all detectors.
+
+**Q: How is Phase 6 tested?**
+`pytest test_ml.py` (22): options and search plan, label helpers, features (price ratio, limits, splits, weekend, duplicates, due
+days), missing columns, next-period vendor labels, label leakage refused, time split, threshold and metrics, calibration on
+over-confident scores, full quick training of both engines with metric floors, publish and list, scoring against the answer key,
+no model names in scores, one row per vendor, changed engine file refused, SHAP additivity, same seed same engine, clear errors and
+"the website can only score". `npm test` adds 8 API tests: not ready → 409, no training routes, engines trained by the IDE command
+appear as ready without model names, scoring with history and CSV, vendor risk matched to the Vendors page, roles, company
+isolation and validation, and a tampered engine refused.

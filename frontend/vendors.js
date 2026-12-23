@@ -31,6 +31,8 @@
     const state = { search: "", status: "", category: "", vendors: [], summary: {}, categories: [] };
     const canWrite = AL.can("vendors:write");
     const canDelete = AL.can("vendors:delete");
+    const canRisk = AL.can("risk:use");
+    const columns = canRisk ? 7 : 6;
 
     $("page").innerHTML = `
         <div class="hero hero-slim">
@@ -55,10 +57,30 @@
                 <span class="count" id="vendorCount"></span>
             </div>
             <div class="table-wrap"><table>
-                <thead><tr><th>Code</th><th>Vendor</th><th>Contact</th><th>Location</th><th>Status</th><th style="width:84px"></th></tr></thead>
-                <tbody id="vendorRows"><tr><td colspan="6"><div class="skeleton" style="height:120px"></div></td></tr></tbody>
+                <thead><tr><th>Code</th><th>Vendor</th><th>Contact</th><th>Location</th>${canRisk ? '<th title="From the latest vendor risk scoring">Risk next period</th>' : ""}<th>Status</th><th style="width:84px"></th></tr></thead>
+                <tbody id="vendorRows"><tr><td colspan="${columns}"><div class="skeleton" style="height:120px"></div></td></tr></tbody>
             </table></div>
         </section>`;
+
+    // Phase 6: each vendor's latest risk (from the most recent vendor risk scoring), if this role may see it.
+    async function loadRisk() {
+        if (!canRisk) return;
+        try {
+            state.risk = await AL.api("/api/risk/vendors");
+            if (state.vendors) drawRows();
+        } catch (_error) {
+            state.risk = null;
+        }
+    }
+
+    function riskCell(vendor) {
+        const item = state.risk?.vendors?.[vendor.id];
+        if (!state.risk?.scoredAt) return '<td><small class="muted">Not scored yet</small></td>';
+        if (!item) return '<td><small class="muted">No recent invoices</small></td>';
+        return `<td class="risk-cell" title="${AL.escape(item.reasons.join(" · "))}">
+            <span><span class="badge ${item.band}">${AL.escape(item.band)}</span> <span class="mono">${item.score >= 0.995 ? "99%+" : item.score < 0.01 ? "<1%" : `${AL.number(100 * item.score, 0)}%`}</span></span>
+            <small>${AL.escape(item.band === "low" ? "nothing unusual" : item.reasons[0] || "nothing unusual")}</small></td>`;
+    }
 
     async function load() {
         const params = new URLSearchParams();
@@ -72,7 +94,7 @@
             drawFilters();
             drawRows();
         } catch (error) {
-            if (!AL.handleAuthError(error)) $("vendorRows").innerHTML = `<tr><td colspan="6"><div class="empty">${AL.escape(error.message)}</div></td></tr>`;
+            if (!AL.handleAuthError(error)) $("vendorRows").innerHTML = `<tr><td colspan="${columns}"><div class="empty">${AL.escape(error.message)}</div></td></tr>`;
         }
     }
 
@@ -107,7 +129,7 @@
         const filtered = state.search || state.status || state.category;
         $("vendorCount").textContent = `${list.length} of ${state.summary.total || 0}`;
         if (!list.length) {
-            $("vendorRows").innerHTML = `<tr><td colspan="6"><div class="empty">${filtered
+            $("vendorRows").innerHTML = `<tr><td colspan="${columns}"><div class="empty">${filtered
                 ? "No vendors match these filters."
                 : `No vendors yet.${canWrite ? '<br><br><button class="btn btn-primary btn-sm" type="button" data-act="add">' + AL.icon("plus", 15) + " Add your first vendor</button>" : ""}`}</div></td></tr>`;
             return;
@@ -119,6 +141,7 @@
                     ${vendor.userCount ? `<span class="badge blue" title="Vendor user accounts">${AL.icon("user", 12)} ${vendor.userCount}</span>` : ""}</td>
                 <td>${AL.escape(vendor.contactName || "—")}<br><small class="muted">${AL.escape(vendor.email || vendor.phone || "")}</small></td>
                 <td>${AL.escape([vendor.city, vendor.country].filter(Boolean).join(", ") || "—")}</td>
+                ${canRisk ? riskCell(vendor) : ""}
                 <td class="nowrap">${statusBadge(vendor.status)}</td>
                 <td class="row-actions">
                     ${canWrite ? `<button class="icon-btn" type="button" data-act="edit" title="Edit ${AL.escape(vendor.name)}" aria-label="Edit">${AL.icon("edit", 15)}</button>` : ""}
@@ -266,6 +289,7 @@
 
     AL.reveal();
     load();
+    loadRisk();
 
     /* ======================================================================
        Vendor self-service view ("My vendor profile")

@@ -42,3 +42,24 @@ Kaveri Steel, Nova Packaging (active) and Orbit Logistics (**blocked**).
 Expected result (as of 2026-06-30 with the vendor list above): **33 findings** (12 high, 8 medium, 13 low),
 **potential exposure 44,561.60**, 14 of 24 PO lines matched (58.3 %). Only 26 invoice amounts, so Benford's
 law reports "too few" (it needs 50+).
+
+---
+
+## Phase 6 · `phase6_ml/` (risk engine training data)
+
+Made by `make_phase6_ml.py` (seed 2026, so it is the same on every computer). **Synthetic**: no real company, vendor or invoice.
+
+| File | What it is |
+|---|---|
+| `invoice_history_labelled.csv` | 30 months (Jan 2024 – Jun 2026) of invoice lines from 150 vendors: **22,124 lines, 968 irregular (4.4 %)**. Column `Irregular` (1/0) is the audited label; `Irregularity type` says which problem was planted (never used by the engines). |
+| `invoices_to_score.csv` | The next quarter (Jul – Sep 2026): **2,182 lines, no labels**, for scoring on the website. |
+| `invoices_to_score_answer_key.csv` | The truth for that file (`Row`, `Invoice No`, `Vendor`, `Irregular`, `Irregularity type`): **83 irregular lines**. Use it to check the website's results. |
+
+How it is built:
+- Each vendor has a hidden **risk level** that drifts a little every quarter. Riskier vendors produce more irregular lines, which is what the vendor risk engine has to discover from behaviour alone.
+- Six planted problem types: **inflated price** (1.15–1.7× the usual price), **duplicate** (the same line again within 12 days, half of them with a new invoice number), **split below limit** (two or three service invoices at 90–99.5 % of the 50,000 approval limit within a few days), **round amount on a weekend** (5,000–40,000 for a service), **unusual quantity** (3–9× the usual) and **rush due date** (due within 0–2 days).
+- Risky vendors also behave a little worse on normal lines (noisier prices, more round amounts, more weekend dates, more short payment terms).
+- 3 % of planted problems are labelled 0, like findings a real audit missed. So no engine can be perfect.
+- Normal lines are noisy too (prices vary, some normal invoices fall on weekends or are round), so every signal overlaps.
+
+Limits: real fraud is rarer, more varied and changes as fraudsters adapt. These numbers show the method works; they are not a promise for real data.

@@ -53,12 +53,15 @@ AuditLens AI/
 ├── mlservices/           Python: analytics, ML, deep learning
 │   ├── app/analytics/    Phase 4: schema, mapping, profiling, statistics, quality, cleaning, Excel report
 │   ├── app/audit/        Phase 5: three-way match, duplicates, payments, vendor list, stock, Benford, audit report
+│   ├── app/ml/           Phase 6: risk features, training (tuning, ensemble, calibration), explanations, engine registry
 │   ├── app/anomaly/      rule, statistical and Isolation Forest detectors
 │   ├── app/ingestion/    Phase 3: file reader + validator
 │   ├── analyze_dataset.py   Phase 4 entry point (JSON in -> JSON out)
 │   ├── audit_files.py       Phase 5 entry point (JSON in -> JSON out)
-│   ├── notebooks/        Jupyter: EDA, training, evaluation (Phases 6-8)
-│   ├── models/           saved .joblib / .keras models
+│   ├── ml_models.py         Phase 6 scoring entry point for the website (JSON in -> JSON out)
+│   ├── train_models.py      Phase 6 training, run in the IDE terminal (never by the website)
+│   ├── notebooks/        Jupyter: phase6_model_training.ipynb (Phases 6-8)
+│   ├── models/           trained risk engines: <task>/<run>/engine.joblib + metadata.json + report (git-ignored)
 │   ├── reports/          measured metrics + plots
 │   └── datasets/         samples + raw / synthetic / processed
 ├── powerbi/              dashboards, exports, DAX measures (Phase 10)
@@ -69,7 +72,7 @@ AuditLens AI/
 
 Requirements: Node.js 20+, Python 3.12, MongoDB 7+ running locally.
 Beginner guides: `SETUP.md` (Phase 1 setup), `PHASE2.md` (roles, companies, vendors), `PHASE3.md` (file and folder upload),
-`PHASE4.md` (data analytics and cleaning) and `PHASE5.md` (cross-file business auditing).
+`PHASE4.md` (data analytics and cleaning), `PHASE5.md` (cross-file business auditing) and `PHASE6.md` (risk engines).
 
 ```powershell
 # One time - Python environment (Node starts Python itself; no Python server to run)
@@ -78,7 +81,8 @@ py -3.12 -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python check_environment.py --pretty
-python -m pytest test_audit.py test_analytics.py test_inspector.py
+python -m pytest test_ml.py test_audit.py test_analytics.py test_inspector.py
+python train_models.py          # Phase 6: trains the risk engines (thorough: 20-60 min; --profile quick: ~1 min)
 
 # Backend (the only terminal you need)
 cd backend
@@ -87,7 +91,7 @@ npm run migrate     # one time: copies your old "anomai" database
 npm run backup      # optional: copies your database before an upgrade
 npm run setup
 npm start
-npm test            # API tests for Phases 2-5 (use their own *_test databases)
+npm test            # API tests for Phases 2-6 (use their own *_test databases)
 ```
 
 Open http://localhost:8080/auditlens
@@ -101,27 +105,27 @@ Health checks: `/api/health` and `/api/health/python`.
 - [x] 3. File and folder upload
 - [x] 4. Data analytics and cleaning
 - [x] 5. Cross-file business auditing
-- [ ] 6. Machine learning model training
+- [x] 6. Machine learning model training (risk intelligence)
 - [ ] 7. TensorFlow Autoencoder
 - [ ] 8. Hybrid detection and model comparison
 - [ ] 9. Dashboard and reporting
 - [ ] 10. Power BI integration
 - [ ] 11. Testing, documentation and deployment
 
-## Roles (Phases 2-5)
+## Roles (Phases 2-6)
 
 | Role | Can do |
 |---|---|
 | Company administrator | everything, plus team, company profile, activity log and deleting datasets |
-| Data analyst | upload and analyse datasets, correct column mappings, history, run business audits and read their reports, view vendors |
-| Finance manager | upload and download datasets, read analysis reports and download cleaned files, run business audits, review audit findings, record verified savings, add/edit vendors |
+| Data analyst | upload and analyse datasets, correct column mappings, history, run business audits and read their reports, score files for risk, view vendors |
+| Finance manager | upload and download datasets, read analysis reports and download cleaned files, run business audits, review audit findings, record verified savings, score files for risk, add/edit vendors |
 | Vendor | only their own supplier profile (contact details) |
 
 Every company is a separate workspace: every query is filtered by `companyId`,
 so one company can never read another company's vendors, users, history or files.
 The full permission matrix is in `backend/config/roles.js` and on the Team page.
 
-## REST API (Phases 2-5)
+## REST API (Phases 2-6)
 
 | Method and path | Permission |
 |---|---|
@@ -150,6 +154,10 @@ The full permission matrix is in `backend/config/roles.js` and on the Team page.
 | `POST /api/datasets/:id/analyze` body `{ options }` (cleaning options, validated) | analysis:run |
 | `PUT /api/datasets/:id/mapping` body `{ mapping: { column: field \| null } }` | analysis:run |
 | `DELETE /api/datasets/:id` | datasets:delete (admin) |
+| `GET /api/risk/status` (engines ready, quality, signals; no model names) | risk:use |
+| `POST /api/risk/scores` body `{ task: "transaction" \| "vendor", datasetId }` | risk:use |
+| `GET /api/risk/scores`, `GET /api/risk/scores/:id`, `GET /api/risk/scores/:id/csv` | risk:use |
+| `GET /api/risk/vendors` (latest risk of each registered vendor) | risk:use |
 
 ## Upload pipeline (Phase 3)
 
@@ -209,10 +217,30 @@ PUT /api/business-audit/:id/review         verified savings with evidence, <= ex
 Audit settings (file types, the 26 checks, tolerances) live in `mlservices/app/audit/config.json`, read by Python and
 Node (`backend/config/audit.js`). Excel audit reports are stored in `backend/storage/audits/`.
 
+## Risk intelligence (Phase 6)
+
+```
+IDE (analyst):  python train_models.py   or   notebooks/phase6_model_training.ipynb
+  labelled history -> Phase 4 mapping -> features (21 per invoice line, 15 per vendor-quarter)
+  -> time split (test = most recent 20 %) -> repeated stratified 5-fold CV, random search per model
+     (Logistic Regression, Random Forest, XGBoost; Isolation Forest as an unsupervised baseline)
+  -> weighted ensemble -> pick best CV PR-AUC -> isotonic calibration -> threshold on CV -> one test
+  -> refit on all rows -> mlservices/models/<task>/<run>/engine.joblib (+ SHA-256) + metadata.json + Excel report
+  -> active.json (the engine the website uses)
+
+Website:
+GET  /api/risk/status    Node reads active.json + metadata.json: ready, quality grade, test recall/precision, signals
+POST /api/risk/scores    child_process: python ml_models.py -> SHA-256 check -> calibrated probability, band, reasons
+                         -> riskScores record + CSV in backend/storage/risk_scores/
+GET  /api/risk/vendors   latest vendor risk matched to the Vendors page (legal suffixes ignored)
+```
+
+The website never trains and never names a model or algorithm: it shows risk probabilities, bands and plain-English reasons.
+
 ## Data preservation
 
 - The original project folder `D:\projects\AnomAi` is untouched.
 - The original `anomai` MongoDB database is untouched; `npm run migrate` copies it to `auditlens_ai`.
 - Old cleaned files (`anomai_*.csv`) remain downloadable, and older history records keep their original dashboard.
-- Uploaded originals are read-only; analyses write **new** files to `storage/cleaned` and `storage/reports`, audits to `storage/audits`.
+- Uploaded originals are read-only; analyses write **new** files to `storage/cleaned` and `storage/reports`, audits to `storage/audits`, risk scores to `storage/risk_scores`.
 - Synthetic data is labelled: `mlservices/datasets/synthetic/` (see its README).

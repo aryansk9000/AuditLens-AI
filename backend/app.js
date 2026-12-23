@@ -29,6 +29,7 @@ app.use("/api/vendors", require("./routes/vendors.routes"));
 app.use("/api/datasets", require("./routes/datasets.routes"));
 app.use("/api/history", require("./routes/history.routes"));
 app.use("/api/business-audit", require("./routes/businessAudit"));
+app.use("/api/risk", require("./routes/risk.routes"));
 app.use("/api", require("./routes/company.routes"));   // /api/company, /api/activity
 app.use("/api", require("./routes/analysis"));         // /api/analytics/config, /api/download/:file
 
@@ -41,6 +42,7 @@ app.get("/datasets", page("datasets.html"));
 app.get("/vendors", page("vendors.html"));
 app.get("/team", page("team.html"));
 app.get("/account", page("account.html"));
+app.get("/risk", page("risk.html"));
 
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);

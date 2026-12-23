@@ -540,7 +540,7 @@
                     <td>${v.on_time_pct == null ? "—" : `${num(v.on_time_pct, 1)}% <small class="muted">(${v.late_deliveries} late of ${v.deliveries})</small>`}</td>
                     <td><span class="meter"><i><b style="width:${v.flag_score}%;background:${v.flag_level === "high" ? AL.colors.red : v.flag_level === "medium" ? AL.colors.amber : AL.colors.green}"></b></i><span>${v.flag_score}</span></span></td></tr>`))}
             <p class="muted" style="margin:8px 0 0;font-size:12.5px">Flag score = 10 per high, 4 per medium and 1 per low finding (max 100). It summarises this audit only;
-                vendor risk prediction with machine learning comes in Phase 6.</p>
+                for a forward-looking risk score per vendor, see <a href="/risk">Risk intelligence</a> or the Vendors page.</p>
             ${delivery.length ? `<h4 class="panel-title">${AL.icon("truck", 16)} On-time delivery (receipt date vs PO due date)</h4><div class="chart-box" style="height:${Math.max(160, 34 * delivery.length + 40)}px"><canvas id="deliveryChart"></canvas></div>` : ""}`;
         if (delivery.length) chart(container.querySelector("#deliveryChart"), {
             type: "bar",

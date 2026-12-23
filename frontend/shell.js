@@ -17,6 +17,7 @@
     const ICONS = {
         analyze: '<path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l3-4 3 2 4-6"/>',
         history: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+        brain: '<path d="M9 4a3 3 0 0 0-3 3v.2A3 3 0 0 0 4 10a3 3 0 0 0 1 2.2A3 3 0 0 0 6 17a3 3 0 0 0 3 3h0a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M15 4a3 3 0 0 1 3 3v.2A3 3 0 0 1 20 10a3 3 0 0 1-1 2.2A3 3 0 0 1 18 17a3 3 0 0 1-3 3h0a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/>',
         audit: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h5M10 16h5"/>',
         logout: '<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/>',
         menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
@@ -463,6 +464,7 @@
             "datasets.uploaded": ["upload", `uploaded ${details.stored ?? 0} file(s) to the dataset library (${label})${details.duplicates ? `, ${details.duplicates} duplicate(s) skipped` : ""}${details.rejected ? `, ${details.rejected} refused` : ""}`],
             "dataset.analyzed": ["analyze", `analysed dataset ${label}`],
             "dataset.deleted": ["trash", `deleted dataset ${label}`],
+            "risk.score": ["brain", `scored the risk of ${label}${details.high !== undefined ? ` (${details.high} high risk of ${details.rows})` : ""}`],
             "audit.reviewed": ["shield", `recorded verified savings${details.amount !== undefined ? ` of ${AL.number(details.amount, 2)}` : ""} (evidence ${label})`]
         };
         const [icon, text] = texts[item.action] || ["activity", item.action];
@@ -486,6 +488,7 @@
         { key: "datasets", label: "Upload center", icon: "upload", perm: "datasets:read", href: () => "/datasets" },
         { key: "history", label: "Analysis history", icon: "history", perm: "history:read", href: user => AL.historyPath(user) },
         { key: "audit", label: "Business audit", icon: "audit", perm: "audit:run", href: () => "/audit.html" },
+        { key: "risk", label: "Risk intelligence", icon: "brain", perm: "risk:use", href: () => "/risk" },
         { section: "Management" },
         { key: "vendors", label: "Vendors", icon: "truck", perm: "vendors:read", href: () => "/vendors" },
         { key: "team", label: "Team & company", icon: "users", perm: "users:manage", href: () => "/team" },
@@ -517,8 +520,8 @@
             <nav class="side-nav" aria-label="Main">${navHtml(user)}</nav>
             <div class="side-note">
                 <strong>Build progress</strong>
-                Phase 5 of 11 complete: cross-file business auditing.
-                <div class="side-progress"><i style="width:${Math.round(500 / 11)}%"></i></div>
+                Phase 6 of 11 complete: AI risk intelligence.
+                <div class="side-progress"><i style="width:${Math.round(600 / 11)}%"></i></div>
             </div>
             <div class="side-user">
                 <a class="side-user-link" href="/account" title="My account">

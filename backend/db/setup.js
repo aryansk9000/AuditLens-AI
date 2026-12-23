@@ -2,6 +2,7 @@
    db/setup.js - creates the collections, their validation rules and indexes,
    and upgrades accounts created before Phase 2.
    Phase 3 adds: datasets (uploaded files) and uploadBatches (upload actions).
+   Phase 6 adds: riskScores (datasets scored by the risk engines; the engines are files in mlservices/models).
 
    Validation: MongoDB itself checks every new or changed document against a
    $jsonSchema below. Our controllers also validate, so this is a second safety
@@ -14,6 +15,7 @@ const VENDOR_STATUS = ["active", "on_hold", "blocked"];
 const { ALLOWED_EXTENSIONS } = require("../config/uploads");
 // valid = ready · warning = readable with issues · invalid = cannot be read · unchecked = validation could not run
 const DATASET_STATUS = ["valid", "warning", "invalid", "unchecked"];
+const RISK_TASKS = Object.keys(require("../config/risk").TASKS);   // transaction, vendor
 
 const COLLECTIONS = {
     companies: {
@@ -157,6 +159,23 @@ const COLLECTIONS = {
     businessAudits: {
         validator: null,
         indexes: [{ key: { companyId: 1, _id: -1 }, options: { name: "company_latest" } }]
+    },
+    // Phase 6: datasets scored by a risk engine (top rows + a CSV of every row)
+    riskScores: {
+        validator: {
+            $jsonSchema: {
+                bsonType: "object",
+                required: ["companyId", "task", "createdAt", "summary"],
+                properties: {
+                    companyId: { bsonType: "objectId" },
+                    task: { enum: RISK_TASKS },
+                    summary: { bsonType: "object" },
+                    createdAt: { bsonType: "date" }
+                }
+            }
+        },
+        indexes: [{ key: { companyId: 1, _id: -1 }, options: { name: "company_latest" } },
+            { key: { companyId: 1, task: 1, _id: -1 }, options: { name: "company_task_latest" } }]
     }
 };
 

@@ -1,0 +1,69 @@
+{
+  "version": 6,
+  "tasks": [
+    {
+      "key": "transaction",
+      "label": "Invoice line risk",
+      "short": "How likely is each invoice line to be irregular?",
+      "unit": "invoice line",
+      "needs": [["vendor_name", "vendor_id"], ["amount", "quantity"]],
+      "recommended": ["invoice_date", "unit_price", "item_name", "invoice_number", "due_date", "tax_amount"],
+      "models": ["logistic_regression", "random_forest", "xgboost", "isolation_forest"]
+    },
+    {
+      "key": "vendor",
+      "label": "Vendor risk",
+      "short": "How likely is each vendor to have an irregular invoice next period?",
+      "unit": "vendor-period",
+      "needs": [["vendor_name", "vendor_id"], ["amount", "quantity"], ["invoice_date", "transaction_date"]],
+      "recommended": ["unit_price", "item_name", "due_date"],
+      "models": ["logistic_regression", "random_forest", "xgboost"]
+    }
+  ],
+  "models": [
+    { "key": "logistic_regression", "label": "Logistic Regression", "family": "Linear model (scikit-learn)", "supervised": true },
+    { "key": "random_forest", "label": "Random Forest", "family": "Bagged decision trees (scikit-learn)", "supervised": true },
+    { "key": "xgboost", "label": "XGBoost", "family": "Gradient-boosted trees (XGBoost)", "supervised": true },
+    { "key": "isolation_forest", "label": "Isolation Forest", "family": "Unsupervised anomaly detection (scikit-learn)", "supervised": false },
+    { "key": "ensemble", "label": "Ensemble", "family": "Weighted average of the tuned supervised models", "supervised": true }
+  ],
+  "profiles": {
+    "quick": {
+      "label": "Quick (tests and a first look, about 1 minute)",
+      "cv_folds": 3, "cv_repeats": 1,
+      "candidates": { "logistic_regression": 2, "random_forest": 1, "xgboost": 2, "isolation_forest": 1 },
+      "forest_trees": 150, "boost_rounds_max": 300
+    },
+    "thorough": {
+      "label": "Thorough (for the deployed engine, 20-60 minutes)",
+      "cv_folds": 5, "cv_repeats": 3,
+      "candidates": { "logistic_regression": 16, "random_forest": 24, "xgboost": 60, "isolation_forest": 6 },
+      "forest_trees": 500, "boost_rounds_max": 1200
+    }
+  },
+  "defaults": {
+    "test_share": 0.2,
+    "split": "time",
+    "threshold_strategy": "f1",
+    "recall_target": 0.8,
+    "period": "quarter",
+    "min_vendor_lines": 3,
+    "seed": 42,
+    "refit_on_all": true
+  },
+  "approval_limits": [5000, 10000, 25000, 50000, 100000, 500000],
+  "limits": {
+    "transaction": { "min_rows": 200, "min_positives": 20, "min_negatives": 20 },
+    "vendor": { "min_rows": 60, "min_positives": 10, "min_negatives": 10 },
+    "max_rows": 500000,
+    "max_listed": 1000,
+    "max_explained": 1000,
+    "min_test_positives": 5
+  },
+  "quality": [
+    { "min_roc_auc": 0.95, "grade": "Excellent", "text": "ranks irregular rows above normal ones almost every time" },
+    { "min_roc_auc": 0.85, "grade": "Very good", "text": "finds most irregular rows with few false alarms" },
+    { "min_roc_auc": 0.75, "grade": "Good", "text": "clearly better than chance; review its alerts" },
+    { "min_roc_auc": 0, "grade": "Fair", "text": "weak signal; use its scores only as a hint" }
+  ]
+}
