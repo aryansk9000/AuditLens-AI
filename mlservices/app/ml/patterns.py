@@ -30,7 +30,7 @@ from app.ml.data import load_lines, read_mapped
 from app.ml.explain import reasons
 from app.ml.features import TRANSACTION_FEATURES, feature_description, feature_label, transaction_features
 from app.ml.novelty import ALERT_SCORE
-from app.ml.registry import load_active, new_run_dir, publish, save_engine, sha256_of, versions, write_json
+from app.ml.registry import load_active, new_run_dir, publish_new, save_engine, sha256_of, versions, write_json
 
 TASK = "pattern"
 # These two only say how big the file is, not how unusual a line is.
@@ -389,10 +389,9 @@ def train_patterns(file, label=None, profile="thorough", models_dir=None, publis
         metadata["report"] = "training_report.xlsx"
     metadata["seconds"] = round(time.time() - started, 1)
     write_json(os.path.join(run_dir, "metadata.json"), metadata)
-    if publish_run:
-        publish(TASK, run, models_dir)
-        metadata["published"] = True
-    say(f"  saved {run_dir}" + (" and published it as the active engine" if publish_run else ""))
+    kept = publish_new(TASK, run, profile, models_dir) if publish_run else "not published"
+    metadata["published"] = kept is None
+    say(f"  saved {run_dir}" + (" and published it as the active engine" if kept is None else f"; {kept}"))
     return metadata
 
 

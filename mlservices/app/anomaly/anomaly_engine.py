@@ -176,7 +176,7 @@ def _group_key(issue):
     )
 
     # ML anomalies are multivariate row-level findings.
-    if detection_method == "isolation_forest":
+    if detection_method in {"isolation_forest", "overall_risk"}:
 
         return (
             "row",
@@ -360,7 +360,7 @@ def _build_summary(
         for issue in raw_evidence
         if issue.get(
             "detection_method"
-        ) == "isolation_forest"
+        ) in {"isolation_forest", "overall_risk"}
     ]
 
     affected_rows = {
@@ -483,11 +483,16 @@ def _build_summary(
 def analyze_anomalies(
     df,
     statistical_method="iqr",
-    contamination=0.05
+    contamination=0.05,
+    ml_analysis=None
 ):
     """
     Run all detectors and produce both raw evidence and
     unified findings.
+
+    ml_analysis: the row-level result of the Phase 8 overall
+    risk engine. Without it, the Phase 1 forest is fitted on
+    the file itself.
     """
 
     # ---------------------------------------------------------
@@ -511,10 +516,12 @@ def analyze_anomalies(
     # ML detection
     # ---------------------------------------------------------
 
-    ml_analysis = detect_ml_anomalies(
-        df,
-        contamination=contamination
-    )
+    if ml_analysis is None:
+
+        ml_analysis = detect_ml_anomalies(
+            df,
+            contamination=contamination
+        )
 
     ml_issues = ml_analysis.get(
         "issues",

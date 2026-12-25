@@ -95,6 +95,18 @@ def publish(task, run, models_dir=None):
     return active
 
 
+def publish_new(task, run, profile, models_dir=None):
+    """Publish a run that has just been trained - unless it is a quick look and a thorough engine is active.
+
+    Returns None when it was published, else the sentence that explains why it was not.
+    """
+    info = active_info(task, models_dir)
+    if profile == "quick" and info and (info["metadata"] or {}).get("profile") == "thorough":
+        return f"the thorough run {info['active']['run']} stays active; this quick run was only saved (publish it by hand to use it)"
+    publish(task, run, models_dir)
+    return None
+
+
 def list_runs(task, models_dir=None):
     base = task_dir(task, models_dir)
     if not os.path.isdir(base):

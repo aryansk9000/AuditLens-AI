@@ -16,7 +16,7 @@
     const PAGE_SIZE = 25;
     const STAGES = ["Upload & validate", "Detect types", "Map columns", "Profile & statistics", "Score quality", "Clean & re-score", "Save report"];
     const SEVERITY_RANK = { high: 3, medium: 2, low: 1 };
-    const METHOD_LABELS = { rule: "Business rule", iqr: "Statistical outlier", zscore: "Extreme value", isolation_forest: "Unusual pattern (AI)" };
+    const METHOD_LABELS = { rule: "Business rule", iqr: "Statistical outlier", zscore: "Extreme value", isolation_forest: "Unusual pattern (AI)", overall_risk: "Overall risk (AI)" };
 
     let selectedFile = null;
     let previewToken = 0;
@@ -700,7 +700,7 @@
     const band = score => score >= 75 ? "good" : score >= 50 ? "mid" : "low";
     const prettify = text => String(text || "").replaceAll("_", " ");
     const methodLabel = method => METHOD_LABELS[method] || prettify(method);
-    const methodClass = method => method === "rule" ? "navy" : method === "isolation_forest" ? "low" : "blue";
+    const methodClass = method => method === "rule" ? "navy" : ["isolation_forest", "overall_risk"].includes(method) ? "low" : "blue";
 
     function kpiCard(icon, label, value, decimals, foot, target, color) {
         return `<button class="kpi reveal" type="button" data-target="${target}" style="--kpi-color:${color}">

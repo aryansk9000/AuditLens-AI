@@ -3,7 +3,7 @@ pipeline.py - the Phase 4 analysis, start to finish.
 
   read (every cell as text) -> detect schema -> map columns -> profile -> missing values
   -> duplicates -> descriptive statistics -> quality score (before)
-  -> anomaly screening (rules + statistics + Isolation Forest, from Phase 1)
+  -> anomaly screening (rules + statistics from Phase 1, overall risk engine from Phase 8 for invoice files)
   -> cleaning (logged) -> quality score again on the cleaned data (after)
   -> insights -> cleaned file + Excel report
 """
@@ -59,13 +59,25 @@ def load(path, name):
     return frame, extension, info
 
 
-def _anomalies(typed_df):
-    """The Phase 1 anomaly screening, kept until the hybrid detector of Phases 6-8 replaces it."""
+def _overall_risk(file):
+    """Row-level results of the Phase 8 overall risk engine, or None (not trained, not an invoice file, too small)."""
+    if not file:
+        return None
+    try:
+        from app.ml.hybrid import screen_lines
+        return screen_lines(file)
+    except Exception:               # the simple screening below still works
+        return None
+
+
+def _anomalies(typed_df, file=None):
+    """Rules and statistics per cell, plus one row-level check: the overall risk engine (Phase 8) for invoice files,
+    else the simple Phase 1 screening, which works on any table."""
     try:
         from app.anomaly.anomaly_engine import analyze_anomalies
         from app.remidiation.suggestions import generate_suggestions
         engine_df = typed_df.copy()
-        analysis = analyze_anomalies(engine_df, statistical_method="iqr", contamination=0.05)
+        analysis = analyze_anomalies(engine_df, statistical_method="iqr", contamination=0.05, ml_analysis=_overall_risk(file))
         suggestions = generate_suggestions(engine_df, analysis.get("findings", []))
         return {"status": "completed", **analysis}, suggestions
     except Exception as error:      # never lose the analytics because the screening failed
@@ -131,7 +143,7 @@ def analyze_file(path, name=None, options=None, mapping_overrides=None, cleaned_
     timer.lap("statistics")
     quality_before = score_quality(raw, typed, schema, mapping, missing, duplicates, today)
     timer.lap("quality")
-    anomalies, suggestions = _anomalies(typed)
+    anomalies, suggestions = _anomalies(typed, {"path": path, "name": name, "mapping": mapping_overrides or {}})
     timer.lap("anomalies")
 
     cleaned, cleaning = clean(raw, typed, schema, mapping, options)

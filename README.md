@@ -54,15 +54,17 @@ AuditLens AI/
 │   ├── app/analytics/    Phase 4: schema, mapping, profiling, statistics, quality, cleaning, Excel report
 │   ├── app/audit/        Phase 5: three-way match, duplicates, payments, vendor list, stock, Benford, audit report
 │   ├── app/ml/           Phase 6: risk features, training (tuning, ensemble, calibration), explanations, engine registry;
-│   │                     Phase 7: autoencoder.py (TensorFlow), novelty.py (website engine), patterns.py
+│   │                     Phase 7: autoencoder.py (TensorFlow), novelty.py (website engine), patterns.py;
+│   │                     Phase 8: rules.py, hybrid.py (overall risk), hybrid_training.py (model comparison)
 │   ├── app/anomaly/      rule, statistical and Isolation Forest detectors
 │   ├── app/ingestion/    Phase 3: file reader + validator
 │   ├── analyze_dataset.py   Phase 4 entry point (JSON in -> JSON out)
 │   ├── audit_files.py       Phase 5 entry point (JSON in -> JSON out)
-│   ├── ml_models.py         Phase 6-7 scoring entry point for the website (JSON in -> JSON out)
+│   ├── ml_models.py         Phase 6-8 scoring entry point for the website (JSON in -> JSON out)
 │   ├── train_models.py      Phase 6 training, run in the IDE terminal (never by the website)
 │   ├── train_autoencoder.py Phase 7 training (TensorFlow), run in the IDE terminal
-│   ├── notebooks/        Jupyter: phase6_model_training.ipynb, phase7_autoencoder.ipynb
+│   ├── train_hybrid.py      Phase 8 training and model comparison, run in the IDE terminal
+│   ├── notebooks/        Jupyter: phase6_model_training.ipynb, phase7_autoencoder.ipynb, phase8_hybrid.ipynb
 │   ├── models/           trained risk engines: <task>/<run>/engine.joblib + metadata.json + report (git-ignored)
 │   ├── reports/          measured metrics + plots
 │   └── datasets/         samples + raw / synthetic / processed
@@ -74,7 +76,8 @@ AuditLens AI/
 
 Requirements: Node.js 20+, Python 3.12, MongoDB 7+ running locally.
 Beginner guides: `SETUP.md` (Phase 1 setup), `PHASE2.md` (roles, companies, vendors), `PHASE3.md` (file and folder upload),
-`PHASE4.md` (data analytics and cleaning), `PHASE5.md` (cross-file business auditing), `PHASE6.md` (risk engines) and `PHASE7.md` (unusual patterns).
+`PHASE4.md` (data analytics and cleaning), `PHASE5.md` (cross-file business auditing), `PHASE6.md` (risk engines), `PHASE7.md` (unusual patterns)
+and `PHASE8.md` (overall risk and model comparison).
 
 ```powershell
 # One time - Python environment (Node starts Python itself; no Python server to run)
@@ -83,9 +86,10 @@ py -3.12 -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python check_environment.py --pretty
-python -m pytest test_autoencoder.py test_autoencoder_training.py test_ml.py test_audit.py test_analytics.py test_inspector.py
+python -m pytest test_hybrid.py test_hybrid_training.py test_autoencoder.py test_autoencoder_training.py test_ml.py test_audit.py test_analytics.py test_inspector.py
 python train_models.py          # Phase 6: trains the risk engines (thorough: 20-60 min; --profile quick: ~1 min)
 python train_autoencoder.py     # Phase 7: trains the unusual-pattern engine (estimated 25-45 min; --check trains nothing)
+python train_hybrid.py          # Phase 8: overall risk engine + model comparison (estimated 10-25 min; --check trains nothing)
 
 # Backend (the only terminal you need)
 cd backend
@@ -94,7 +98,7 @@ npm run migrate     # one time: copies your old "anomai" database
 npm run backup      # optional: copies your database before an upgrade
 npm run setup
 npm start
-npm test            # API tests for Phases 2-7 (use their own *_test databases)
+npm test            # API tests for Phases 2-8 (use their own *_test databases)
 ```
 
 Open http://localhost:8080/auditlens
@@ -110,7 +114,7 @@ Health checks: `/api/health` and `/api/health/python`.
 - [x] 5. Cross-file business auditing
 - [x] 6. Machine learning model training (risk intelligence)
 - [x] 7. TensorFlow Autoencoder (unusual patterns)
-- [ ] 8. Hybrid detection and model comparison
+- [x] 8. Hybrid detection and model comparison (overall risk)
 - [ ] 9. Dashboard and reporting
 - [ ] 10. Power BI integration
 - [ ] 11. Testing, documentation and deployment
@@ -255,6 +259,20 @@ Website:  POST /api/risk/scores { task: "pattern" }  -> no TensorFlow needed
 ```
 
 The score is a degree of unusualness, not a probability. Labels are optional: `--label none` learns from unaudited history.
+
+## Overall risk and model comparison (Phase 8)
+
+```
+IDE:      python train_hybrid.py   or   notebooks/phase8_hybrid.ipynb
+  best settings of Phases 6 and 7 -> for each later period: detectors learn from the months before it and score it
+  -> non-negative logistic regression learns the weights (known problems, unusual patterns, 11 audit rules, vendor history)
+  -> alert levels -> one test of all 7 detectors on the most recent 20 % + paired bootstrap
+  -> each kind of problem hidden from training once -> refit on all lines
+  -> mlservices/models/overall/<run>/engine.joblib (SHA-256) + metadata.json + comparison_report.xlsx
+
+Website:  POST /api/risk/scores { task: "overall" }  -> probability, band, reasons, seen_by (which checks agree), newRows
+          Analyze data uses the same engine for invoice files (Phase 1 screening for other tables)
+```
 
 ## Data preservation
 

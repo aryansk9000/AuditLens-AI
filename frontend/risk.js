@@ -1,10 +1,11 @@
 /* ==========================================================================
-   risk.js - Risk intelligence page (/risk), Phases 6 and 7
+   risk.js - Risk intelligence page (/risk), Phases 6, 7 and 8
 
    The risk engines are trained in the IDE (mlservices) and run in the backend. This page shows what each engine has learnt (in plain language), scores a file
    from the library (POST /api/risk/scores) and shows every row's risk probability, band
    and reasons. "Unusual patterns" (Phase 7) shows how different a line is from normal
-   business (0-100) instead of a probability. No model or algorithm is named here.
+   business (0-100) instead of a probability. "Overall risk" (Phase 8) combines every check, shows which
+   checks point at a line and lists possible new kinds of problems. No model or algorithm is named here.
    ========================================================================== */
 (async function () {
     "use strict";
@@ -26,7 +27,7 @@
 
     let engines = [];
     let datasets = [];
-    let task = "transaction";
+    let task = "overall";
     let chart = null;
 
     const pct = (value, digits = 0) => value == null ? "—" : `${num(100 * value, digits)}%`;
@@ -47,6 +48,11 @@
         ${r.band === "low" ? "" : `<small class="risk-more">more unusual than ${percentile(r.percentile)} ${r.percentile >= 0.9995 ? "normal lines on record" : "of normal lines"}</small>`}`;
     const riskCell = (score, band) => `<div class="risk-score">${badge(band, band)}<span class="mono">${riskPct(score)}</span></div>
         <span class="score-bar" title="Risk ${pct(score, 1)}"><i style="width:${Math.max(2, Math.min(100, 100 * score))}%"></i></span>`;
+
+    // Overall risk: which independent checks point at a line.
+    const CHECKS = { known: "Known problem", unusual: "Unusual", rules: "Audit rule" };
+    const seenBy = r => (r.seen_by || []).length || r.new_kind
+        ? `<div class="seen-by">${r.new_kind ? badge("Possible new kind", "blue") : ""}${(r.seen_by || []).map(key => badge(CHECKS[key] || key)).join("")}</div>` : "";
 
     function showError(error, statusId = "scoreStatus") {
         if (AL.handleAuthError(error)) return;
@@ -176,6 +182,8 @@
         const isTx = record.task !== "vendor";                     // one row per invoice line
         const unit = isTx ? "invoice lines" : "vendors";
         const threshold = s.threshold;
+        const isOverall = record.task === "overall";
+        const newRows = record.newRows || [];
         const watch = isPattern ? s.watch : threshold / 2;
         const bandName = b => isPattern ? PATTERN_BANDS[b] : b[0].toUpperCase() + b.slice(1);
         $("report").classList.remove("hidden");
@@ -193,7 +201,7 @@
             <div class="kpi-grid ${isTx ? "kpi-5" : "kpi-4"}">
                 ${kpi("rows", `${isTx ? "Invoice lines" : "Vendors"} scored`, s.rows, 0, isTx && s.span ? `${s.span[0]} to ${s.span[1]}` : `latest ${s.period || "period"}: ${s.latest_period || "—"}`, "#13253f")}
                 ${kpi("flag", isPattern ? "Very unusual" : "High risk", s.bands.high, 0, isPattern ? `score ${points(threshold)} or more` : `probability ≥ ${pct(threshold)}`, "#d93a3a")}
-                ${kpi("alert", isPattern ? "Unusual" : "Medium risk", s.bands.medium, 0, isPattern ? `score ${points(watch)} to ${points(threshold)}` : `probability ≥ ${pct(watch)}`, "#e0930f")}
+                ${kpi("alert", isPattern ? "Unusual" : "Medium risk", s.bands.medium, 0, isPattern ? `score ${points(watch)} to ${points(threshold)}` : `probability ≥ ${pct(watch)}${isOverall ? ", a serious rule or a new kind" : ""}`, "#e0930f")}
                 ${isPattern ? kpi("check", "Typical", s.bands.low, 0, "look like normal business", "#1fa35f") : kpi("check", "Expected problems", s.expected_irregular, 1, `sum of all probabilities`, "#1fa35f")}
                 ${isTx ? kpi("money", isPattern ? "Amount on very unusual lines" : "Amount on high-risk lines", s.flagged_amount, 2, "to review first", "#2e6bd9") : ""}
             </div>
@@ -208,8 +216,18 @@
                             judged from how it invoiced in its latest ${esc(s.period || "period")}. The Vendors page shows these scores too.</p>
                         <p class="muted small">Probabilities are calibrated: of vendors rated 30 %, about 3 in 10 had a problem in the audited history.</p>`}</div>
                 </div>
+                ${isOverall ? `<div class="split report-split" id="checksCard">
+                    <div><h4 class="panel-title">${AL.icon("shield", 16)} How many checks agree</h4>
+                        ${table(["Checks that point at the line", "Invoice lines"], [["3", "All three: check these first"], ["2", "Two of three"], ["1", "Only one"]].map(([n, text]) =>
+                            `<tr><td>${text}</td><td>${num(s.agreement?.[n] || 0)}</td></tr>`))}
+                        <p class="muted small">The checks work independently: known problems, unusual patterns and audit rules.
+                            ${s.new_kinds ? `${num(s.new_kinds)} line(s) look unusual but resemble no known problem: a possible new kind of problem.` : ""}</p></div>
+                    <div><h4 class="panel-title">${AL.icon("audit", 16)} Audit rules broken</h4>
+                        ${(s.rules || []).length ? table(["Rule", "Severity", "Invoice lines"], s.rules.map(rule => `<tr><td>${esc(rule.label)}</td><td>${badge(rule.severity, rule.severity)}</td><td>${num(rule.lines)}</td></tr>`))
+                            : empty("No audit rule is broken.")}</div>
+                </div>` : ""}
                 <div class="toolbar"><h4 class="panel-title">${AL.icon("flag", 16)} ${isPattern ? "Most unusual invoice lines" : isTx ? "Riskiest invoice lines" : "Vendors by risk"}${s.listed < s.rows ? ` (top ${num(s.listed)})` : ""}</h4>
-                    <div class="chips" id="bandFilter">${["all", "high", "medium", "low"].map(b => `<button class="chip ${b === "all" ? "active" : ""}" type="button" data-band="${b}">${b === "all" ? "All" : bandName(b)}</button>`).join("")}</div></div>
+                    <div class="chips" id="bandFilter">${["all", "high", "medium", "low"].map(b => `<button class="chip ${b === "all" ? "active" : ""}" type="button" data-band="${b}">${b === "all" ? "All" : bandName(b)}</button>`).join("")}${newRows.length ? `<button class="chip" type="button" data-band="new">Possible new kinds (${num(s.new_kinds)})</button>` : ""}</div></div>
                 <div id="scoreRows"></div>
             </div>`;
 
@@ -217,15 +235,15 @@
         let band = "all";
         let shown = PAGE;
         const renderRows = () => {
-            const rows = record.rows.filter(r => band === "all" || r.band === band);
+            const rows = band === "new" ? newRows : record.rows.filter(r => band === "all" || r.band === band);
             $("scoreRows").innerHTML = rows.length ? table(["#", isPattern ? "Unusualness" : "Risk", isTx ? "Invoice line" : "Vendor", isTx ? "Amount" : "Spend", "Why"],
                 rows.slice(0, shown).map(r => `<tr><td class="mono">${r.rank}</td><td>${isPattern ? patternCell(r) : riskCell(r.score, r.band)}</td>
                     ${isTx ? `<td class="line"><strong>${esc(r.vendor)}</strong><br><small class="muted">${esc(r.item || "—")} · ${esc(r.invoice || "no invoice no.")} · ${esc(r.date || "no date")} · row ${r.row}</small></td>
                         <td class="mono nowrap">${num(r.amount, 2)}</td>`
                         : `<td class="line"><strong>${esc(r.vendor)}</strong><br><small class="muted">${esc(r.period)} · ${num(r.lines)} line(s)</small></td>
                         <td class="mono nowrap">${num(r.spend, 2)}</td>`}
-                    <td class="why">${reasonsHtml(r.reasons)}</td></tr>`))
-                + (rows.length > shown ? `<div class="more-row"><span class="muted small">Showing ${num(shown)} of ${num(rows.length)}${s.listed < s.rows ? ` (the ${isPattern ? "most unusual" : "riskiest"} ${num(s.listed)} are listed; the CSV has all ${num(s.rows)})` : ""}</span>
+                    <td class="why">${reasonsHtml(r.reasons)}${isOverall ? seenBy(r) : ""}</td></tr>`))
+                + (rows.length > shown ? `<div class="more-row"><span class="muted small">Showing ${num(shown)} of ${num(rows.length)}${s.listed < s.rows && band !== "new" ? ` (the ${isPattern ? "most unusual" : "riskiest"} ${num(s.listed)} are listed; the CSV has all ${num(s.rows)})` : ""}</span>
                     <button class="btn btn-secondary btn-sm" type="button" data-more>Show ${num(Math.min(PAGE, rows.length - shown))} more</button></div>` : "")
                 : empty("No rows in this band.");
         };

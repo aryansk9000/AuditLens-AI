@@ -1,5 +1,5 @@
 /* ==========================================================================
-   config/risk.js - risk intelligence settings (Phases 6 and 7).
+   config/risk.js - risk intelligence settings (Phases 6, 7 and 8).
 
    Reads the SAME file Python uses (mlservices/app/ml/config.json) for the task list, and
    finds the trained engines in mlservices/models/<task>/ (written by the

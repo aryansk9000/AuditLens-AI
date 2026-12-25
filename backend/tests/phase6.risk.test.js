@@ -118,7 +118,7 @@ test("before training: engines are not ready and scoring is refused", async () =
     const admin = await registerCompany("Untrained Co");
     const status = await call("GET", "/api/risk/status", { token: admin.token });
     assert.equal(status.status, 200);
-    assert.deepEqual(status.body.engines.map(engine => [engine.task, engine.ready]), [["transaction", false], ["vendor", false], ["pattern", false]]);
+    assert.deepEqual(status.body.engines.map(engine => [engine.task, engine.ready]), [["overall", false], ["transaction", false], ["vendor", false], ["pattern", false]]);
     const datasetId = await store(admin.token, "invoices_to_score.csv");
     const refused = await call("POST", "/api/risk/scores", { token: admin.token, body: { task: "transaction", datasetId } });
     assert.equal(refused.status, 409);
@@ -143,7 +143,7 @@ test("engines trained in the IDE appear as ready, described without model names"
     const admin = await registerCompany("Risk Demo Co");
     const status = await call("GET", "/api/risk/status", { token: admin.token });
     assert.equal(status.status, 200);
-    const [tx, vendor] = status.body.engines;
+    const [tx, vendor] = ["transaction", "vendor"].map(task => status.body.engines.find(engine => engine.task === task));
     assert.equal(tx.ready, true);
     assert.equal(vendor.ready, true);
     assert.ok(["Excellent", "Very good"].includes(tx.quality.grade));

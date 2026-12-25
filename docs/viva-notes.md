@@ -577,3 +577,70 @@ normal data contains undetected problems, they look normal to it; and the demo d
 activation, score scale, reasons, scoring, missing columns, tampered file, and the whole training program with the learning step
 replaced by a stand-in. `test_autoencoder_training.py` (2) really trains a small network. `npm test` adds 5 API tests with a
 hand-made engine.
+
+## Phase 8: Hybrid detection and model comparison (overall risk)
+
+### The flow
+1. **Train in the IDE** (`python train_hybrid.py` or `notebooks/phase8_hybrid.ipynb`), never on the website.
+2. Walk through the training months: every detector learns from the months **before** a period and scores it -> a non-negative
+   logistic regression learns the weights from these scores -> alert levels -> all detectors and the hybrid tested once -> refit -> saved.
+3. **Website**: "Overall risk" on the Risk intelligence page: probability, band, reasons, how many checks agree, possible new kinds.
+
+### Likely questions
+
+**Q: What is a hybrid detector?**
+It combines methods with different strengths: supervised models know labelled problems, the autoencoder knows normal behaviour, and
+rules state what an auditor would check. One score uses all of them.
+
+**Q: How are they combined?**
+**Stacking**: the detectors' outputs are the inputs of a second model, a logistic regression. Its weights are limited to zero or more
+(L-BFGS-B with bounds), so more evidence can never lower the risk. L2 regularisation keeps the weights small.
+
+**Q: Why not simply combine the engines saved in Phases 6 and 7?**
+They were finally trained on all history. Their scores on that history look too good (leakage), so the weights would trust them too
+much. Phase 8 reuses only their best settings, trains copies on earlier months and learns the weights from later months.
+
+**Q: How do you choose which detectors to combine?**
+Six sets are compared on later periods. The smallest set within 0.002 PR-AUC of the best wins: simpler is easier to explain.
+
+**Q: Why PR-AUC and not accuracy?**
+Only 4.4 % of lines are irregular, so "everything is fine" would be 95.6 % accurate and useless. PR-AUC looks at how clean and how
+complete the alerts are.
+
+**Q: How do you know the hybrid is really better?**
+A **paired bootstrap**: the test lines are re-drawn 2,000 times and the difference in PR-AUC is measured each time. Only if the 95 %
+range stays above 0 is it a real lead. The best single detector is chosen on the training months, not on the test. If the hybrid is
+only equal, the report says so.
+
+**Q: Then why use it, if one model is as good?**
+Test lines contain the same kinds of problems as the training data, which favours supervised models. The hybrid also gives agreement,
+rule-based reasons and a list for problems nobody has labelled. The "New kinds" sheet tests that: one kind of problem is hidden
+from the supervised models, then we see who still catches it. Its limit is written there too.
+
+**Q: What is a "possible new kind of problem"?**
+Unusual at alert level, while the known-problem models are calm (below half their alert level). Such a line becomes medium risk even
+if its probability is low. Most are harmless: it is a review list, not an accusation.
+
+**Q: What are the audit rules and why are they not enough?**
+11 fixed checks (`app/ml/rules.py`). They are transparent and need no training, but give many false alarms: in the demo history about a
+quarter of the possible split invoices are real problems. Rules also cannot rank well.
+
+**Q: What does the vendor's history add?**
+The risk of the vendor from an **earlier** quarter (at most four quarters back), never from the invoice's own quarter. The engine file
+stores only a SHA-256 fingerprint of each vendor name. It is used only if it improves the validation result.
+
+**Q: How are the reasons found?**
+Broken rules first, then the strongest contributions of the known-problem models (SHAP) and of the unusual-pattern engine.
+
+**Q: What changed on the Analyze data page?**
+For invoice files the overall engine replaces the Isolation Forest that was fitted on each file in Phase 1. Other tables, and
+installations without a trained engine, keep the simple screening.
+
+**Q: What are the limits?**
+Synthetic data; in the hidden-kind test the weights and alert levels were chosen while that kind was known; a vendor without history
+gets an average value; and after training Phase 6 or 7 again, Phase 8 must be trained again to use the new settings.
+
+**Q: How is Phase 8 tested?**
+`pytest test_hybrid.py` (21, no training): every rule, weights and monotonicity, the gradient of the loss, bands, vendor history without
+look-ahead, saved settings, the whole program with fixed formulas in place of learning, scoring, a tampered file and the Analyze page.
+`test_hybrid_training.py` (3) really trains. `npm test` adds 5 API tests with a hand-made engine.

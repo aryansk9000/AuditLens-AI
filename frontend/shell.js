@@ -464,7 +464,7 @@
             "datasets.uploaded": ["upload", `uploaded ${details.stored ?? 0} file(s) to the dataset library (${label})${details.duplicates ? `, ${details.duplicates} duplicate(s) skipped` : ""}${details.rejected ? `, ${details.rejected} refused` : ""}`],
             "dataset.analyzed": ["analyze", `analysed dataset ${label}`],
             "dataset.deleted": ["trash", `deleted dataset ${label}`],
-            "risk.score": details.task === "pattern" ? ["brain", `checked ${label} for unusual patterns${details.high !== undefined ? ` (${details.high} very unusual of ${details.rows})` : ""}`] : ["brain", `scored the risk of ${label}${details.high !== undefined ? ` (${details.high} high risk of ${details.rows})` : ""}`],
+            "risk.score": details.task === "pattern" ? ["brain", `checked ${label} for unusual patterns${details.high !== undefined ? ` (${details.high} very unusual of ${details.rows})` : ""}`] : ["brain", `scored the ${details.task === "overall" ? "overall " : ""}risk of ${label}${details.high !== undefined ? ` (${details.high} high risk of ${details.rows})` : ""}`],
             "audit.reviewed": ["shield", `recorded verified savings${details.amount !== undefined ? ` of ${AL.number(details.amount, 2)}` : ""} (evidence ${label})`]
         };
         const [icon, text] = texts[item.action] || ["activity", item.action];
@@ -520,8 +520,8 @@
             <nav class="side-nav" aria-label="Main">${navHtml(user)}</nav>
             <div class="side-note">
                 <strong>Build progress</strong>
-                Phase 7 of 11 complete: unusual-pattern detection.
-                <div class="side-progress"><i style="width:${Math.round(700 / 11)}%"></i></div>
+                Phase 8 of 11 complete: one overall risk score.
+                <div class="side-progress"><i style="width:${Math.round(800 / 11)}%"></i></div>
             </div>
             <div class="side-user">
                 <a class="side-user-link" href="/account" title="My account">

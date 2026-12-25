@@ -15,7 +15,7 @@ const VENDOR_STATUS = ["active", "on_hold", "blocked"];
 const { ALLOWED_EXTENSIONS } = require("../config/uploads");
 // valid = ready · warning = readable with issues · invalid = cannot be read · unchecked = validation could not run
 const DATASET_STATUS = ["valid", "warning", "invalid", "unchecked"];
-const RISK_TASKS = Object.keys(require("../config/risk").TASKS);   // transaction, vendor
+const RISK_TASKS = Object.keys(require("../config/risk").TASKS);   // overall, transaction, vendor, pattern
 
 const COLLECTIONS = {
     companies: {

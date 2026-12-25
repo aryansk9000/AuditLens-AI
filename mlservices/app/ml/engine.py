@@ -1,5 +1,5 @@
 """
-engine.py - the Phase 6 actions (and the entry for Phase 7 scoring, see patterns.py).
+engine.py - the Phase 6 actions (and the entry for Phase 7 and 8 scoring, see patterns.py and hybrid.py).
 
   train  : run in the IDE by train_models.py or the notebook (never by the website). Builds features,
            splits, tunes, combines, calibrates and tests the models, saves the engine + metadata + report
@@ -22,7 +22,7 @@ from app.ml.common import LIMITS, ML_VERSION, TASKS, quality_of, task_or_error, 
 from app.ml.data import load_lines
 from app.ml.explain import contributions, reasons
 from app.ml.features import feature_description, feature_label, transaction_features, vendor_table
-from app.ml.registry import load_active, new_run_dir, publish, save_engine, versions, write_json
+from app.ml.registry import load_active, new_run_dir, publish_new, save_engine, versions, write_json
 from app.ml.training import run_training, split_rows
 
 
@@ -186,10 +186,9 @@ def train(task, file, label, profile="thorough", models_dir=None, publish_run=Tr
         metadata["report"] = "training_report.xlsx"
     metadata["seconds"] = round(time.time() - started, 1)
     write_json(os.path.join(run_dir, "metadata.json"), metadata)
-    if publish_run:
-        publish(task, run, models_dir)
-        metadata["published"] = True
-    say(f"  saved {run_dir}" + (" and published it as the active engine" if publish_run else ""))
+    kept = publish_new(task, run, profile, models_dir) if publish_run else "not published"
+    metadata["published"] = kept is None
+    say(f"  saved {run_dir}" + (" and published it as the active engine" if kept is None else f"; {kept}"))
     return metadata
 
 
@@ -218,6 +217,9 @@ def score(task, file, out_csv=None, models_dir=None, limit=None):
     if task == "pattern":
         from app.ml.patterns import score_patterns
         return score_patterns(file, out_csv=out_csv, models_dir=models_dir, limit=limit)
+    if task == "overall":
+        from app.ml.hybrid import score_overall
+        return score_overall(file, out_csv=out_csv, models_dir=models_dir, limit=limit)
     bundle, info = load_active(task, models_dir)
     engine, features, threshold = bundle["engine"], bundle["features"], float(bundle["threshold"])
     frame, meta = load_lines(file, task, None)

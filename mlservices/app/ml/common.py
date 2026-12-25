@@ -1,5 +1,5 @@
 """
-common.py - settings and small helpers shared by the Phase 6 and 7 machine-learning modules.
+common.py - settings and small helpers shared by the Phase 6, 7 and 8 machine-learning modules.
 
 The settings live in config.json, which Node also reads (backend/config/risk.js), so the screen,
 the API and Python always agree on the tasks, models and options.
@@ -20,6 +20,7 @@ TASKS = {task["key"]: task for task in CONFIG["tasks"]}
 MODELS = {model["key"]: model for model in CONFIG["models"]}
 PROFILES = CONFIG["profiles"]
 PATTERN_PROFILES = CONFIG["pattern_profiles"]
+HYBRID_PROFILES = CONFIG["hybrid_profiles"]
 DEFAULTS = CONFIG["defaults"]
 LIMITS = CONFIG["limits"]
 APPROVAL_LIMITS = CONFIG["approval_limits"]
@@ -47,6 +48,8 @@ def training_options(task, profile="thorough", **overrides):
     """Defaults + the chosen profile + any overrides from the command line. Raises ValueError for bad values."""
     if task == "pattern":
         raise ValueError("The unusual-pattern engine is trained with train_autoencoder.py (see PHASE7.md).")
+    if task == "overall":
+        raise ValueError("The overall risk engine is trained with train_hybrid.py (see PHASE8.md).")
     if profile not in PROFILES:
         raise ValueError(f'Unknown profile "{profile}". Use one of: {", ".join(PROFILES)}.')
     options = {**DEFAULTS, **{key: value for key, value in overrides.items() if value is not None}, "profile": profile}

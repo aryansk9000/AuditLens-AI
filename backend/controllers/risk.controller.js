@@ -1,5 +1,5 @@
 /* ==========================================================================
-   risk.controller.js - risk intelligence (machine learning in the backend, Phases 6 and 7).
+   risk.controller.js - risk intelligence (machine learning in the backend, Phases 6, 7 and 8).
 
    The risk engines are trained in the IDE (training programs or notebooks in
    mlservices) and saved in mlservices/models/<task>/. The website never trains them.
@@ -10,6 +10,8 @@
            for every row. Results go to the riskScores collection plus a CSV of every row.
    Vendor risk from the latest vendor scoring is also shown on the Vendors page.
    The "pattern" task (Phase 7) returns a degree of unusualness (0 to 1) instead of a probability.
+   The "overall" task (Phase 8) combines all checks; it also returns which checks point at a line and
+   newRows: unusual lines that resemble no known problem.
    No response names a model or an algorithm.
    ========================================================================== */
 const fs = require("fs");
@@ -55,7 +57,7 @@ function toClient(record, withRows = true) {
         dataset: record.dataset ? { id: record.dataset.id?.toString(), name: record.dataset.name } : null,
         engine: record.engine, createdAt: record.createdAt, createdByName: record.createdByName,
         summary: record.summary, notes: record.notes || [],
-        ...(withRows ? { rows: record.rows || [], file: record.file } : {}),
+        ...(withRows ? { rows: record.rows || [], file: record.file, ...(record.newRows ? { newRows: record.newRows } : {}) } : {}),
         csv_url: record.csvFile ? `/api/risk/scores/${id}/csv` : null,
         processing: record.processing
     };
@@ -95,7 +97,7 @@ async function scoreDataset(req, res) {
         engine: { version: engine.version, trainedAt: result.engine.trained_at, quality: result.engine.quality, threshold: result.engine.threshold },
         dataset: { id: dataset._id, name: dataset.originalName },
         createdBy: req.user._id, createdByName: req.user.name, createdAt: now,
-        summary: result.summary, rows: result.rows, notes: result.notes, file: result.file,
+        summary: result.summary, rows: result.rows, ...(result.new_rows ? { newRows: result.new_rows } : {}), notes: result.notes, file: result.file,
         csvFile: { filename: `risk_scores_${task}_${now.toISOString().slice(0, 10)}.csv`, storageName, sizeBytes: fs.statSync(csvPath).size },
         processing: { pythonMs: result.timing_ms }
     };
@@ -108,7 +110,7 @@ async function scoreDataset(req, res) {
 // GET /api/risk/scores
 async function listScores(req, res) {
     const limit = validate.integer(req.query.limit, "Limit", { min: 1, max: 100, fallback: 30 });
-    const records = await scores().find({ companyId: req.user.companyId }, { projection: { rows: 0 } }).sort({ _id: -1 }).limit(limit).toArray();
+    const records = await scores().find({ companyId: req.user.companyId }, { projection: { rows: 0, newRows: 0 } }).sort({ _id: -1 }).limit(limit).toArray();
     res.json({ scores: records.map(record => toClient(record, false)) });
 }
 
