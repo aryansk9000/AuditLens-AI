@@ -40,7 +40,9 @@ def _table(sheet, rows, columns, start_row=1, title=None):
         for col, value in enumerate(values, start=1):
             if isinstance(value, (list, dict)):
                 value = ", ".join(str(item) for item in value) if isinstance(value, list) else str(value)
-            sheet.cell(row=row, column=col, value=value)
+            cell = sheet.cell(row=row, column=col, value=value)
+            if cell.data_type == "f":           # text from a file that starts with "=" stays text, never a live formula
+                cell.data_type = "s"
     if not rows:
         row += 1
         sheet.cell(row=row, column=1, value="None").font = Font(italic=True, color="888888")

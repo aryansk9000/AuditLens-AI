@@ -15,6 +15,8 @@ const ROLES = {
 };
 
 const PERMISSIONS = {
+    "dashboard:read": { label: "See the company dashboard and download management reports", roles: ["admin", "analyst", "finance"] },
+    "reports:create": { label: "Create management reports", roles: ["admin", "analyst", "finance"] },
     "analysis:run": { label: "Run data analysis on datasets", roles: ["admin", "analyst"] },
     "datasets:upload": { label: "Upload files and folders to the dataset library", roles: ["admin", "analyst", "finance"] },
     "datasets:read": { label: "Browse, preview and download uploaded datasets", roles: ["admin", "analyst", "finance"] },

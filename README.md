@@ -49,18 +49,20 @@ AuditLens AI/
 │   ├── routes/           URL -> controller mapping
 │   ├── services/         MongoDB + Python bridge (python.service.js)
 │   └── scripts/          setup / migration scripts
-├── frontend/             HTML, CSS, vanilla JS (green redesign in Phase 9)
+├── frontend/             HTML, CSS, vanilla JS; Phase 9: dashboard.js, reports.js
 ├── mlservices/           Python: analytics, ML, deep learning
 │   ├── app/analytics/    Phase 4: schema, mapping, profiling, statistics, quality, cleaning, Excel report
 │   ├── app/audit/        Phase 5: three-way match, duplicates, payments, vendor list, stock, Benford, audit report
 │   ├── app/ml/           Phase 6: risk features, training (tuning, ensemble, calibration), explanations, engine registry;
 │   │                     Phase 7: autoencoder.py (TensorFlow), novelty.py (website engine), patterns.py;
 │   │                     Phase 8: rules.py, hybrid.py (overall risk), hybrid_training.py (model comparison)
+│   ├── app/reporting/    Phase 9: management report (PDF + Excel)
 │   ├── app/anomaly/      rule, statistical and Isolation Forest detectors
 │   ├── app/ingestion/    Phase 3: file reader + validator
 │   ├── analyze_dataset.py   Phase 4 entry point (JSON in -> JSON out)
 │   ├── audit_files.py       Phase 5 entry point (JSON in -> JSON out)
 │   ├── ml_models.py         Phase 6-8 scoring entry point for the website (JSON in -> JSON out)
+│   ├── build_report.py      Phase 9 report entry point (JSON in -> JSON out)
 │   ├── train_models.py      Phase 6 training, run in the IDE terminal (never by the website)
 │   ├── train_autoencoder.py Phase 7 training (TensorFlow), run in the IDE terminal
 │   ├── train_hybrid.py      Phase 8 training and model comparison, run in the IDE terminal
@@ -76,8 +78,8 @@ AuditLens AI/
 
 Requirements: Node.js 20+, Python 3.12, MongoDB 7+ running locally.
 Beginner guides: `SETUP.md` (Phase 1 setup), `PHASE2.md` (roles, companies, vendors), `PHASE3.md` (file and folder upload),
-`PHASE4.md` (data analytics and cleaning), `PHASE5.md` (cross-file business auditing), `PHASE6.md` (risk engines), `PHASE7.md` (unusual patterns)
-and `PHASE8.md` (overall risk and model comparison).
+`PHASE4.md` (data analytics and cleaning), `PHASE5.md` (cross-file business auditing), `PHASE6.md` (risk engines), `PHASE7.md` (unusual patterns),
+`PHASE8.md` (overall risk and model comparison) and `PHASE9.md` (dashboard and reports).
 
 ```powershell
 # One time - Python environment (Node starts Python itself; no Python server to run)
@@ -86,7 +88,7 @@ py -3.12 -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python check_environment.py --pretty
-python -m pytest test_hybrid.py test_hybrid_training.py test_autoencoder.py test_autoencoder_training.py test_ml.py test_audit.py test_analytics.py test_inspector.py
+python -m pytest test_report.py test_hybrid.py test_hybrid_training.py test_autoencoder.py test_autoencoder_training.py test_ml.py test_audit.py test_analytics.py test_inspector.py
 python train_models.py          # Phase 6: trains the risk engines (thorough: 20-60 min; --profile quick: ~1 min)
 python train_autoencoder.py     # Phase 7: trains the unusual-pattern engine (estimated 25-45 min; --check trains nothing)
 python train_hybrid.py          # Phase 8: overall risk engine + model comparison (estimated 10-25 min; --check trains nothing)
@@ -98,7 +100,7 @@ npm run migrate     # one time: copies your old "anomai" database
 npm run backup      # optional: copies your database before an upgrade
 npm run setup
 npm start
-npm test            # API tests for Phases 2-8 (use their own *_test databases)
+npm test            # API tests for Phases 2-9 (use their own *_test databases)
 ```
 
 Open http://localhost:8080/auditlens
@@ -115,24 +117,24 @@ Health checks: `/api/health` and `/api/health/python`.
 - [x] 6. Machine learning model training (risk intelligence)
 - [x] 7. TensorFlow Autoencoder (unusual patterns)
 - [x] 8. Hybrid detection and model comparison (overall risk)
-- [ ] 9. Dashboard and reporting
+- [x] 9. Dashboard and reporting
 - [ ] 10. Power BI integration
 - [ ] 11. Testing, documentation and deployment
 
-## Roles (Phases 2-7)
+## Roles (Phases 2-9)
 
 | Role | Can do |
 |---|---|
 | Company administrator | everything, plus team, company profile, activity log and deleting datasets |
-| Data analyst | upload and analyse datasets, correct column mappings, history, run business audits and read their reports, score files for risk, view vendors |
-| Finance manager | upload and download datasets, read analysis reports and download cleaned files, run business audits, review audit findings, record verified savings, score files for risk, add/edit vendors |
+| Data analyst | upload and analyse datasets, correct column mappings, history, run business audits and read their reports, score files for risk, view vendors, dashboard and reports |
+| Finance manager | upload and download datasets, read analysis reports and download cleaned files, run business audits, review audit findings, record verified savings, score files for risk, add/edit vendors, dashboard and reports |
 | Vendor | only their own supplier profile (contact details) |
 
 Every company is a separate workspace: every query is filtered by `companyId`,
 so one company can never read another company's vendors, users, history or files.
 The full permission matrix is in `backend/config/roles.js` and on the Team page.
 
-## REST API (Phases 2-7)
+## REST API (Phases 2-9)
 
 | Method and path | Permission |
 |---|---|
@@ -165,6 +167,8 @@ The full permission matrix is in `backend/config/roles.js` and on the Team page.
 | `POST /api/risk/scores` body `{ task: "transaction" \| "vendor" \| "pattern", datasetId }` | risk:use |
 | `GET /api/risk/scores`, `GET /api/risk/scores/:id`, `GET /api/risk/scores/:id/csv` | risk:use |
 | `GET /api/risk/vendors` (latest risk of each registered vendor) | risk:use |
+| `GET /api/dashboard`, `GET /api/reports`, `GET /api/reports/:id/pdf` or `/xlsx` | dashboard:read |
+| `POST /api/reports` (create a PDF + Excel report) | reports:create |
 
 ## Upload pipeline (Phase 3)
 
@@ -274,10 +278,23 @@ Website:  POST /api/risk/scores { task: "overall" }  -> probability, band, reaso
           Analyze data uses the same engine for invoice files (Phase 1 screening for other tables)
 ```
 
+## Dashboard and reports (Phase 9)
+
+```
+GET  /api/dashboard?period=30d|90d|12m|all   services/overview.service.js: one summary from MongoDB, scoped by company
+POST /api/reports { period, title }          the same summary -> child_process: python build_report.py -> PDF + Excel
+                                             -> managementReports record + files in backend/storage/management_reports/
+GET  /api/reports                            saved reports
+GET  /api/reports/:id/pdf | xlsx             download
+```
+
+Counting rules: quality = latest analysis per file; findings, exposure and risk = latest audit and latest scored file (never added up);
+open exposure = without dismissed or resolved findings; verified savings = the sum of confirmed amounts in the period.
+
 ## Data preservation
 
 - The original project folder `D:\projects\AnomAi` is untouched.
 - The original `anomai` MongoDB database is untouched; `npm run migrate` copies it to `auditlens_ai`.
 - Old cleaned files (`anomai_*.csv`) remain downloadable, and older history records keep their original dashboard.
-- Uploaded originals are read-only; analyses write **new** files to `storage/cleaned` and `storage/reports`, audits to `storage/audits`, risk scores to `storage/risk_scores`.
+- Uploaded originals are read-only; analyses write **new** files to `storage/cleaned` and `storage/reports`, audits to `storage/audits`, risk scores to `storage/risk_scores`, management reports to `storage/management_reports`.
 - Synthetic data is labelled: `mlservices/datasets/synthetic/` (see its README).

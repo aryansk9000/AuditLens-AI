@@ -12,7 +12,7 @@
     "setup": "node scripts/setupDatabase.js",
     "migrate": "node scripts/migrateFromAnomAI.js",
     "backup": "node scripts/backupDatabase.js",
-    "test": "node --test \"tests/**/*.test.js\""
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.js\""
   },
   "dependencies": {
     "cors": "^2.8.6",

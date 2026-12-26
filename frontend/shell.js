@@ -16,6 +16,7 @@
     // Simple line icons (24x24, drawn with strokes).
     const ICONS = {
         analyze: '<path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l3-4 3 2 4-6"/>',
+        dashboard: '<rect x="4" y="4" width="7" height="9" rx="1.5"/><rect x="13" y="4" width="7" height="5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="15" width="7" height="5" rx="1.5"/>',
         history: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
         brain: '<path d="M9 4a3 3 0 0 0-3 3v.2A3 3 0 0 0 4 10a3 3 0 0 0 1 2.2A3 3 0 0 0 6 17a3 3 0 0 0 3 3h0a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><path d="M15 4a3 3 0 0 1 3 3v.2A3 3 0 0 1 20 10a3 3 0 0 1-1 2.2A3 3 0 0 1 18 17a3 3 0 0 1-3 3h0a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/>',
         audit: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4"/><path d="M10 12h5M10 16h5"/>',
@@ -270,6 +271,7 @@
     // The first page this user is allowed to open.
     AL.homePath = (user = AL.user()) => {
         const has = permission => Boolean(user && (user.permissions || []).includes(permission));
+        if (has("dashboard:read")) return "/dashboard";
         if (has("analysis:run")) return "/auditlens";
         if (has("history:read")) return AL.historyPath(user);
         if (has("vendors:read") || has("portal:vendor")) return "/vendors";
@@ -465,6 +467,7 @@
             "dataset.analyzed": ["analyze", `analysed dataset ${label}`],
             "dataset.deleted": ["trash", `deleted dataset ${label}`],
             "risk.score": details.task === "pattern" ? ["brain", `checked ${label} for unusual patterns${details.high !== undefined ? ` (${details.high} very unusual of ${details.rows})` : ""}`] : ["brain", `scored the ${details.task === "overall" ? "overall " : ""}risk of ${label}${details.high !== undefined ? ` (${details.high} high risk of ${details.rows})` : ""}`],
+            "report.created": ["download", `created the report ${label}${details.period ? ` (${details.period.toLowerCase()})` : ""}`],
             "audit.reviewed": ["shield", `recorded verified savings${details.amount !== undefined ? ` of ${AL.number(details.amount, 2)}` : ""} (evidence ${label})`]
         };
         const [icon, text] = texts[item.action] || ["activity", item.action];
@@ -483,6 +486,9 @@
     /* ---------- sidebar + top bar ---------- */
     // Each link appears only for roles that have its permission (perm: null = everyone).
     const NAV = [
+        { section: "Overview" },
+        { key: "dashboard", label: "Dashboard", icon: "dashboard", perm: "dashboard:read", href: () => "/dashboard" },
+        { key: "reports", label: "Reports", icon: "download", perm: "dashboard:read", href: () => "/reports" },
         { section: "Workspace" },
         { key: "workspace", label: "Analyze data", icon: "analyze", perm: "analysis:run", href: () => "/auditlens" },
         { key: "datasets", label: "Upload center", icon: "upload", perm: "datasets:read", href: () => "/datasets" },
@@ -520,8 +526,8 @@
             <nav class="side-nav" aria-label="Main">${navHtml(user)}</nav>
             <div class="side-note">
                 <strong>Build progress</strong>
-                Phase 8 of 11 complete: one overall risk score.
-                <div class="side-progress"><i style="width:${Math.round(800 / 11)}%"></i></div>
+                Phase 9 of 11 complete: dashboard and reports.
+                <div class="side-progress"><i style="width:${Math.round(900 / 11)}%"></i></div>
             </div>
             <div class="side-user">
                 <a class="side-user-link" href="/account" title="My account">

@@ -644,3 +644,51 @@ gets an average value; and after training Phase 6 or 7 again, Phase 8 must be tr
 `pytest test_hybrid.py` (21, no training): every rule, weights and monotonicity, the gradient of the loss, bands, vendor history without
 look-ahead, saved settings, the whole program with fixed formulas in place of learning, scoring, a tampered file and the Analyze page.
 `test_hybrid_training.py` (3) really trains. `npm test` adds 5 API tests with a hand-made engine.
+
+## Phase 9: Dashboard and reporting
+
+### The flow
+1. The browser asks `GET /api/dashboard?period=90d`.
+2. `overview.service.js` reads the datasets, analyses, audits, risk scores and vendors of the user's company and returns one summary.
+3. `dashboard.js` draws tiles, sentences, charts (Chart.js) and lists from that one answer.
+4. For a report, Node sends the same summary to `build_report.py`. Matplotlib writes the PDF, OpenPyXL the Excel file.
+5. The files and a record are saved, and the creation is written to the activity log.
+
+### Likely questions
+
+**Q: Why are the dashboard and the report always equal?**
+Both use the same function, `buildOverview()`. A saved report is a snapshot: it keeps the numbers of the moment it was created.
+
+**Q: Why do you not add up the exposure of all audits?**
+Two audits can cover the same invoices. Adding them would show the same money twice. The latest audit counts; the chart shows each
+audit on its own.
+
+**Q: What is the difference between potential exposure, open exposure and verified savings?**
+Potential exposure is money that may be at risk. Open exposure leaves out findings a person dismissed or resolved. Verified savings were
+confirmed by a finance manager or admin with evidence. Only the last one is a result.
+
+**Q: How are vendors from different files matched?**
+By a normalised name: lower case, without punctuation and legal endings, so "Acme Traders Pvt. Ltd." equals "ACME TRADERS". A misspelt
+name is not merged on purpose: the audit reports it as an unknown, look-alike vendor.
+
+**Q: Why are the amounts of the risk score and the audit not added per vendor?**
+The same invoice can be in both files. The table shows them side by side and sorts by how many checks agree.
+
+**Q: Why no PDF library?**
+Matplotlib, which the project already uses, can write PDF pages. That avoids another dependency.
+
+**Q: How do you protect the data?**
+Every query is filtered by `companyId`, downloads check the company again, and vendor users get 403. Text from uploaded files that starts
+with "=" is stored as text, so it cannot run as an Excel formula.
+
+**Q: What did you consider for the charts?**
+Bars from zero, no double axes, red, amber and green only for severity, exact values at the bars, and a table for every chart. So nobody
+depends on colour alone, and the page also works when Chart.js cannot load.
+
+**Q: What are the limits?**
+Only the 1,000 riskiest lines of a score are stored, so with more high-risk lines the vendor counts are "at least" (the page says so).
+Amounts are not converted between currencies. Nothing refreshes by itself: reload the page.
+
+**Q: How is Phase 9 tested?**
+`pytest test_report.py` (9): both files, missing parts, formulas from file text, other alphabets. `npm test` adds 6 API tests: counting
+rules, periods, a real audit with review, roles, company isolation, and no files left after a failed report. Nothing is trained.

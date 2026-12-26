@@ -2,6 +2,7 @@
    db/setup.js - creates the collections, their validation rules and indexes,
    and upgrades accounts created before Phase 2.
    Phase 3 adds: datasets (uploaded files) and uploadBatches (upload actions).
+   Phase 9 adds: managementReports (the PDF and Excel files are in storage/management_reports).
    Phase 6 adds: riskScores (datasets scored by the risk engines; the engines are files in mlservices/models).
 
    Validation: MongoDB itself checks every new or changed document against a
@@ -176,6 +177,23 @@ const COLLECTIONS = {
         },
         indexes: [{ key: { companyId: 1, _id: -1 }, options: { name: "company_latest" } },
             { key: { companyId: 1, task: 1, _id: -1 }, options: { name: "company_task_latest" } }]
+    },
+    // Phase 9: one document per management report (PDF + Excel)
+    managementReports: {
+        validator: {
+            $jsonSchema: {
+                bsonType: "object",
+                required: ["companyId", "title", "period", "files", "createdAt"],
+                properties: {
+                    companyId: { bsonType: "objectId" },
+                    title: { bsonType: "string", minLength: 1, maxLength: 120 },
+                    period: { bsonType: "object" },
+                    files: { bsonType: "object" },
+                    createdAt: { bsonType: "date" }
+                }
+            }
+        },
+        indexes: [{ key: { companyId: 1, _id: -1 }, options: { name: "company_latest" } }]
     }
 };
 
